@@ -1,8 +1,8 @@
-# Nästa körning i Codex
+# Nästa körning i Codex · etapp 2B
 
-Använd efter granskad etapp 1. Den här prompten avser ett beslutsunderlag och en avgränsad teknisk prövning.
+Använd efter granskad etapp 2A. MongoDB, Mongoose, Auth.js och Vercel är valda. Beslut, kvarstående frågor och testbevis finns i [teknikbeslutet](docs/decisions/0001-databas-identitet-drift.md) och [funktionsmatrisen](docs/PARITY.md#etapp-2a--isolerad-teknisk-prövning).
 
-> Läs AGENTS.md, docs/ROADMAP.md, docs/ARCHITECTURE.md, docs/PARITY.md och faktisk kod, diff och teststatus i v2. Kontrollera först att föregående leverans uppfyller sina kriterier. Redovisa avvikelser och rätta blockerande regressionsfel inom v2 innan du bygger vidare. Arbeta bara med besluten inför etapp 2. Jämför PostgreSQL och MongoDB för företagsisolering, samtidiga flyttar, unika operationskvitton, rapportering, driftkostnad och migrering från v1. Beskriv transaktionsgränser och illustrera hur en avbruten flytt återställs. Pröva med syntetiska data där det är möjligt utan externa konton. Värdera även etablerade alternativ för sessionshantering. Skilj på uppmätt resultat och antaganden. Skriv ett kort beslutsförslag med rekommendation, alternativ, risk och återgång i docs/decisions/. Lämna produktionsdata och v1 orörda. Installera ingen beständig databas och gör inga leverantörsåtaganden. Redovisa vilket beslut som behövs innan nästa implementation.
+> Läs AGENTS.md, docs/ARCHITECTURE.md, docs/ROADMAP.md, docs/PARITY.md och gällande teknikbeslut. Kontrollera aktuell kod, diff och lokal teststatus. Bygg enbart databasgrunden för User, Organization och Membership i v2. Lägg Mongoose-åtkomst på servern, förbered en repeterbar indexändring och verifiera det unika indexet för företag och användare. Prova aktivt medlemskap och åtkomst över företagsgränser på en isolerad lokal MongoDB-replika. Kontrollera demon från ren installation och testa nytt databasflöde separat. Redovisa uppmätta resultat och övriga förutsättningar i funktionsmatrisen. Inloggningsgränssnitt, verklig migrering och driftstart kommer i egna uppdrag.
 
 ## Mall för senare uppdrag
 

@@ -60,3 +60,20 @@ Sessionstesterna avslutar sessionen i demo-API:t och verifierar riktiga HTTP 401
 
 - **IN02** De fyra kompletterande fallen `save ska avvisa kvitto med fel …` och `receipt ska avvisa kvitto med fel …` i `tests/e2e/demo.spec.ts` föll före rättningen och passerade efteråt. Vid fel platskod eller operations-id ligger räkningen kvar som väntande, framstegen är oförändrade i vyn och det riktiga kvittot kan hämtas senare med ursprungligt operations-id.
 - **ID01** Det befintliga testet för 401 vid kvittokontroll verifierar nu även att meddelandet anger att räkningen inte gick att bekräfta. Knappen till demosessionens start fungerar fortfarande.
+
+## Etapp 2A · isolerad teknisk prövning
+
+2026-12-30 · v0.1.0, kontrollens utgångspunkt `091b241`. Lokal ren installation, lint, typkontroll och produktionsbygge godkändes på Node.js 26.15.1 och npm 11.21.3. `npm.cmd test` gav 5 av 5 och `npm.cmd run test:e2e` gav 25 av 25. `tests/e2e/demo.spec.ts` verifierade särskilt väntande kvitto efter omladdning vid 20 av 20 samt separata 401-flöden vid sparning och kvittokontroll. Dokumenterade demoluckor kvarstår för förlust av data vid omstart, nekad lokal lagring och manuell verifiering på fysisk mobil och med skärmläsare.
+
+GitHub Actions visade **misslyckad** körning för samma commit. GitHub rapporterade inga körda steg för `verify`, och jobbets logg gick inte att hämta. Orsaken kunde inte verifieras genom den aktuella körningen. [GitHub Actions-körning 52816377166](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52816377166)
+
+Den separata prövningen installerades från sin låsfil och byggdes med Next.js 16.5.3, React 19.3.1, Mongoose 9.14.2 och `next-auth` 4.24.15. `npm.cmd test --prefix experiments/etapp-2a` gav 7 av 7 på en temporär primärnod i MongoDB Community 9.0.9. [Körinstruktioner](../experiments/etapp-2a/README.md), [tester](../experiments/etapp-2a/test/spike.test.mjs).
+
+| ID | Delbevis i prövningen | Test |
+|---|---|---|
+| ID01 | Riktig Auth.js-cookie, återkallelse av en och alla befintliga sessioner, utloggning och utgången registerpost före TTL-städning. Ändrad roll, borttaget medlemskap samt inaktiverad användare och inaktiverat företag påverkar nästa anrop. | En enskild och alla sessioner kan återkallas. Ändrad roll och borttaget medlemskap. Utgången session och utloggning. |
+| ID02 | Samma platskod i två företag och olika roll per företag för samma användare. Ett ärende för A kan varken läsa B:s saldo via dess id eller skriva till det som mål. Ekonomifält saknas i personalens skyddade svar. | Unika företagsindex, korsreferenser och olika roller för samma inloggade användare. |
+| ST01 | Flytt av 6 från 24 till 40 ger 18 och 46. Fel efter första skrivningen lämnar 24 och 40 med ursprungliga revisioner samt utebliven historikhändelse och uteblivet framgångskvitto. | Fel efter första skrivningen återställer båda saldona, historiken och kvittot. |
+| IN02 | Två samtidiga anrop med samma operations-id ger en effekt och samma kvitto. Ett ändrat omförsök avvisas, en ny klient läser originalkvittot och en separat konkurrerande gammal revision stoppas. Delbeviset gäller prövningens flytt. | Samtidiga omförsök ger samma beständiga kvitto. En separat konkurrerande operation med gammal revision kan inte skriva över flytten. |
+
+Sessionsproven använder riktiga Auth.js-sessioner med fiktiva konton. Flyttesten prövar verkliga MongoDB-transaktioner med ett fiktivt aktörssammanhang direkt i datalagret. Produktionsraderna i matrisen behåller status Öppen. [Teknikbeslut](decisions/0001-databas-identitet-drift.md)

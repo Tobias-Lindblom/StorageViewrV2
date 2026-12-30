@@ -2,7 +2,7 @@
 
 ## Föreslagen grund för första leveransen
 
-Next.js App Router, React, TypeScript strict, npm och CSS-variabler i en enda applikation. Utgå från stabila kompatibla versioner och aktiv Node LTS. Kontrollera stödet på byggdagen och lås det som faktiskt fungerar. Playwright för webbläsarflöden och en lätt testmiljö för domänregler. Ta hänsyn till befintlig v2-konfiguration om sådan finns. Detta är rekommendationer för starten, inga krav på en viss driftleverantör.
+Next.js App Router, React, TypeScript strict, npm och CSS-variabler i en enda applikation. Utgå från stabila kompatibla versioner och aktiv Node LTS. Kontrollera stödet på byggdagen och lås det som faktiskt fungerar. Playwright provar webbläsarflöden och enhetstesterna provar domänregler. Den första demonstrationen kan köras lokalt utan leverantörskonton.
 
 Den lokala demon kör Next.js 16.5.3, React 19.3.1 och Node.js 26.15.1. `src/modules/inventory/demo-server.ts` hanterar fiktiva roller och instanser av räkningsmodellen per demosession. App Router läser sessionen via en HttpOnly-cookie och kontrollerar demoläget även i byggd app. Kvitto och progress registreras synkront i en process. Utkast ligger i flikens `sessionStorage` och kontrolleras mot aktuell platsrevision när de öppnas. Den här tekniska grunden ger underlag för att granska arbetsflödet med exempeldata. Beständig identitet, databastransaktioner och företagsisolering hör till senare etapper.
 
@@ -19,13 +19,13 @@ Next.js och React ger ett gemensamt projekt för sidor, interaktion och lokala d
 
 Beroenden går från gränssnitt via modulens publika funktioner till domänregler. Injicera den lagringsfunktion som behövs. Inga databasimporter i klientkomponenter, inga korsvisa beroenden på andra modulers interna implementation. Lägg tester nära logiken när det underlättar. Undvik tomma mappar, stora samlingsfiler, globala tillståndsbibliotek och flera parallella ramverk utan konkret behov.
 
-## Beslut före etapp 2
+## Teknikbeslut för etapp 2
 
-1. **Databas.** Jämför PostgreSQL och befintlig MongoDB med transaktioner på samma scenarier. Utvärdera samtidighet, unika nycklar, rapporter, befintlig drift, säkerhetskopiering och migreringsrisk. Rekommendationen vid nystart är att först pröva PostgreSQL. Ingen motor är beslutad. Dokumentera val och återgång före beständig implementation.
-2. **Identitet.** Välj en etablerad lösning som stödjer sessionsåterkallelse, medlemskap per företag, inbjudningar och kontoåterställning. Planera hur befintliga konton flyttas utan att kopiera användarlösenord. Ange skydd för förfrågningar, cookies och anropsfrekvens.
-3. **Drift och integritet.** Dokumentera region, återställningsmål, behörig personal, loggning, lagringstid för foton, signaturer, utkast och kvitton. Välj filförvaring med åtkomstkontroll. Besluta om PWA-lagring på delade telefoner före etapp 5. Säkerställ att äldre QR-domän kan behållas före övergång.
+Produktägaren har valt MongoDB för datalagring, Mongoose för databasåtkomst, Auth.js för autentisering och Vercel för drift. Företagsbundna frågor, samtidiga flyttar och sessionsåterkallelse prövas i ett separat projekt med fiktiva data. [Teknikbeslut och verifiering](decisions/0001-databas-identitet-drift.md)
 
-Beslutsmall i docs/decisions/ när ett beslut tas: datum, status, behov, alternativ, mätning eller underlag, beslut, konsekvens, återgång. Håll beslutet öppet om underlag saknas. Etapp 1 behöver inga leverantörskonton.
+E-post och lösenord är arbetsantagandet. Applikationen äger användarkonton och medlemskap. Auth.js hanterar inloggningsflödet och en JWT-session i skyddad cookie. Servern kontrollerar sessionens registerpost, användaren, företaget och medlemskapet vid skyddade anrop. Mongoose körs i Vercels Node.js-runtime med en återanvänd anslutning per varm instans.
+
+Databasleverantör, region, nätverksåtkomst och prisplan avgörs inför anslutning av en driftmiljö. MongoDB Atlas är ett förslag. Inloggningsmetod, kontomigrering och e-posttjänst är också öppna. Återställningsmål, filförvaring, lagringstider, PWA-lagring på delade enheter och bevarande av v1:s QR-domän ingår i planeringen inför pilot.
 
 ## Dataflöde efter första leveransen
 

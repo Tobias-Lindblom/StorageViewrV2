@@ -30,7 +30,7 @@ Det första beviset på att vi bygger rätt produkt är att en person kan gå fr
 
 ## 3. Etapp 2–4 · Säker grund och dagligt arbete
 
-**Etapp 2 · Identitet och företagsgränser.** Välj och dokumentera databas, autentisering, sessioner och driftförutsättningar. Implementera medlemskap, inbjudan och återkallelse. Separera demo från riktig åtkomst. Återanvänd vyn och ersätt testidentiteten med verifierad serveridentitet.
+**Etapp 2 · Identitet och företagsgränser.** MongoDB, Mongoose, Auth.js och Vercel är valda. Etapp 2A dokumenterar beslutet och prövar företagsgränser, sessionsåterkallelse, transaktioner och kvitton i en isolerad miljö. Etapp 2B bygger den permanenta databasgrunden för användare, företag, medlemskap och index. Inbjudan, inloggning och återkallelse kopplas in i efterföljande avgränsade flöden. Behåll demoåtkomsten separat och återanvänd arbetsvyerna med verifierad serveridentitet. [Teknikbeslut](decisions/0001-databas-identitet-drift.md)
 
 **Godkännande 2.** Två företag får ha samma platskod. En användare får aldrig se det andra företagets data. Kontrollera direktanrop, rollbyte, företagsbyte och återkallad session. Bekräfta att känsliga fält aldrig skickas till personal.
 

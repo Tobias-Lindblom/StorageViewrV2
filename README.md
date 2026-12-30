@@ -57,6 +57,8 @@ Etapp 1B verifierades lokalt med Node.js 26.15.1 och npm 11.21.3. Ren installati
 
 Efter kvittorättningen godkändes 5 enhetstester och 25 webbläsartester med samma versioner. De fyra kompletterande fallen avvisar fel platskod eller operations-id vid sparning och kvittokontroll och bekräftar därefter att rätt kvitto fortfarande går att hämta. [Testbevis för kvittovalidering](docs/PARITY.md#kompletterande-kvittovalidering)
 
+Etapp 2A:s kontroll av MongoDB, Mongoose och Auth.js ligger i ett separat testprojekt. Se [teknikbeslutet](docs/decisions/0001-databas-identitet-drift.md) och [kommandona för den lokala prövningen](experiments/etapp-2a/README.md).
+
 ## Skärmbilder
 
 | Vy | Ljust | Mörkt |
