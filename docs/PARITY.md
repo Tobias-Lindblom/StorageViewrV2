@@ -1,0 +1,42 @@
+# Funktions- och testmatris
+
+Referens för kartläggning är [StorageViewr på GitHub](https://github.com/Tobias-Lindblom/StorageViewr/tree/0ffae80e20ad1ec29fb84f89de44e9c85b5de96a). Sökvägar nedan gäller den revisionen. Läs befintliga tester och regler som specifikation av beteenden. Jämför med produkten och dokumentera skillnader före övergång. Använd aldrig v1:s driftdata för utveckling.
+
+Status gäller v2. Alla rader börjar öppna. Ange testfil, testnamn, version och verkligt utfall vid ändring. Registrera UI-demo separat från serverbevis. En rad som kräver fysisk telefon är fortfarande öppen tills den provats. Lägg till saknade fall när referensen inventeras.
+
+| ID | Etapp | Referens i v1 eller ändring | Bevis som krävs | Status |
+|---|---|---|---|---|
+| UX01 | 1 | Nya arbetslägen | Admin byter i båda riktningar. Personal saknar kontroll. Alla tre teman fungerar efter omladdning. Inget värde i personalens datasvar. | Verifierad i demon |
+| ID01 | 2 | tests/foundation.test.ts | Inloggning, utloggning, återkallad session, företagsbyte, inbjudan och återkallat medlemskap. Personal nekas genom direkt anrop. | Öppen |
+| ID02 | 2–7 | Isolering | Två företag med samma artikelnummer och platskod. Försök korsa data via sökning, foton, QR, räkning, PDF, historik och lokal lagring. Inga läckor eller effekter. | Öppen |
+| WH01 | 3 | tests/warehouse.test.ts | Flera lager. Skapa och redigera, batch om 100 platser, rulla tillbaka vid kollision. Skydda inaktivering av lager med aktiva platser. | Öppen |
+| WH02 | 3, 7 | tests/counting.test.ts | Gamla etiketter fungerar vid kodbyte. Inloggning och rätt företag krävs. Hantera tvetydig kod, fel plats, manuell kod, flera inventeringar och utskrivna etiketter. | Öppen |
+| PR01 | 3 | tests/product.test.ts | Unikt artikelnummer per företag, filtrering, sidindelning, privat foto, CSV-förhandsvisning, radfel samt atomär import. | Öppen |
+| ST01 | 4 | tests/inventory.test.ts | Separata placeringar och totalsaldo. Inleverans, nollplacering, del- och helflytt. Flytta 6 från 24 till 40 ger 18 och 46, totalt 64. Återställ båda sidor vid fel. | Öppen |
+| ST02 | 4 | tests/inventory.test.ts | Korrigering kräver administratör och kommentar. Registrera före, efter, vem och orsak. Blockera inaktivering vid kvarvarande saldo. | Öppen |
+| IN01 | 1, 5 | tests/counting.test.ts | Verifiering, explicit noll, tom plats, befintlig oväntad artikel, omräkning, äldre svar och versionskonflikt. Inga ändrade saldon före avslut. | Öppen |
+| IN02 | 5 | src/features/inventory/count-operations.ts | Förlorat svar, dubbeltryck och samtidig kontroll ger högst en räkning. Efter senare omräkning returneras rätt ursprungskvitto. | Öppen |
+| IN03 | 5 | Ny förbättring | Återställ 43 av 47 rader efter verkligt processavslut. Skydda delad enhet och varna vid nekad lagring. Avvisa föråldrad bekräftelse. | Öppen |
+| IN04 | 5–6 | src/features/inventory/sessions.ts | Första inventering av 201 aktiva platser fungerar som en helhet. Delinventering skapar ingen full baslinje. Ökning från 0 på första fulla räkningsunderlaget blir startsaldo. | Öppen |
+| IN05 | 6 | src/validation/inventory-session.ts och sessions.ts | Vid verkliga avvikelser avslås tom, ofullständig, duplicerad och främmande beslutsmängd. 501 giltiga beslut kan granskas och avslutas. Noll avvikelser kräver noll beslut. | Öppen |
+| IN06 | 6 | tests/counting.test.ts | Godkänn ändrar saldo vid signerat avslut. Utred behåller saldo och öppet ärende. Följ upp, godkänn eller stäng med historik. Ändrad version kräver ny kontroll. Dubbel signering ger ett avslut. | Öppen |
+| HE01 | 6 | src/features/inventory/inventory-health.ts | Ingen procentsats före full baslinje. Jämför per produktplacering, ålder, ändringar och avvikelser mot referensen. Bevara förslag, aktivitet och första lagerstart i flera lager. | Öppen |
+| RP01 | 6 | tests/report.test.ts | Namn, pris och saldo ändras efter signering. PDF behåller signerade uppgifter, tomma och oförändrade rader. Inkommande värde påverkar endast rapport. Fyra decimaler bevaras och äldre rapporter fungerar. | Öppen |
+| RP02 | 6 | tests/report.test.ts | Plats-, avvikelse- och lagerhälsorapporter, ej prissatta produkter, sidbrytning och långa namn. | Öppen |
+| QA01 | 7 | Mobil verifiering | Testa fysisk iPhone och Android, PWA-uppdatering, QR i dåligt ljus, nekad kamera, svagt nät, två samtidiga användare, tangentbord, VoiceOver och båda teman. | Öppen |
+| QA02 | 7 | Utökad prestandakontroll | 2 000 produkter över 200 platser, 500 produkter på en plats och en tom plats. Spara baslinjer och uppmätt skillnad. | Öppen |
+| MIG01 | 7 | Övergång | Öva import, verifiering och återgång. Jämför behörigheter, delsaldon, totalsaldon, värden, öppna avvikelser, historik, signaturer, QR och rapporter. | Öppen |
+
+## Kända skillnader mot v1
+
+Referensens startvalidering begränsar antalet platser till 200 medan första inventeringen kräver hela lagret. Listan med beslut är begränsad till 500. Avslutslogiken kan falla tillbaka på godkännande vid tom lista. Dessa beteenden får egna regressionstester. Bevara skyddet för fullständighet och explicit godkännande. Granska om fler gränser finns innan en generell kapacitetsgaranti lämnas.
+
+## Delbevis från etapp 1
+
+2026-12-30 · v0.1.0, Node.js 26.15.1. `npm test` gav 5 godkända enhetstester. `npm run test:e2e` gav 13 godkända webbläsartester mot det byggda projektet i Chromium.
+
+- **UX01** omfattar roll- och lägesväxling, teman och kontroll av personalens vy, direktlänk och dataanrop i den byggda demon. Se `tests/e2e/demo.spec.ts`.
+- **IN01** omfattar fel platskod, explicit noll, tomt antalsfält, återupptaget utkast, äldre svar och versionskonflikt i demon. Se `tests/unit/inventory.test.ts` och `tests/e2e/demo.spec.ts`. Tom fysisk plats, upptäckta artiklar och omräkning hör till etapp 5.
+- **IN02** omfattar dubbeltryck, samtidiga anrop och tappat svar med kvittokontroll och omförsök med samma operations-id i en demoprocess. Se `tests/unit/inventory.test.ts` och `tests/e2e/demo.spec.ts`. Databaskvitton och kvittokontroll efter verklig omräkning hör till etapp 5.
+
+Webbläsarproven omfattar tangentbord, ljust och mörkt tema, systemtema, 320 px bredd samt 390 × 844 och 1440 × 1000. Räknevyn provades även vid 720 × 500 CSS-pixlar, vilket motsvarar layoututrymmet vid 200 procents förstoring av datorvyn. Axe hittade inga automatiskt konstaterade avvikelser i de provade översikts- och räknevyerna. Manuella prov på fysisk mobil och med skärmläsare återstår.
