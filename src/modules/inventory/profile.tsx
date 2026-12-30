@@ -57,6 +57,7 @@ export function Profile({ role, work, scope }: { role: Role; work: boolean; scop
           ))}
         </fieldset>
         <form action="/demo/session" method="post" onSubmit={() => removeDemoDrafts(scope)}>
+          <input type="hidden" name="scope" value={scope} />
           <button type="submit" className="button secondary" name="intent" value="end">Avsluta demosession</button>
         </form>
       </div>

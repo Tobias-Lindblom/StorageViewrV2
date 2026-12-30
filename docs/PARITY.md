@@ -40,3 +40,16 @@ Referensens startvalidering begränsar antalet platser till 200 medan första in
 - **IN02** omfattar dubbeltryck, samtidiga anrop och tappat svar med kvittokontroll och omförsök med samma operations-id i en demoprocess. Se `tests/unit/inventory.test.ts` och `tests/e2e/demo.spec.ts`. Databaskvitton och kvittokontroll efter verklig omräkning hör till etapp 5.
 
 Webbläsarproven omfattar tangentbord, ljust och mörkt tema, systemtema, 320 px bredd samt 390 × 844 och 1440 × 1000. Räknevyn provades även vid 720 × 500 CSS-pixlar, vilket motsvarar layoututrymmet vid 200 procents förstoring av datorvyn. Axe hittade inga automatiskt konstaterade avvikelser i de provade översikts- och räknevyerna. Manuella prov på fysisk mobil och med skärmläsare återstår.
+
+## Etapp 1B · verifierade regressionstester
+
+2026-12-30 · v0.1.0 med ändringarna för etapp 1B. Lokalt på Windows med Node.js 26.15.1, npm 11.21.3 och Chromium godkändes `npm.cmd ci`, `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` (5 av 5), `npm.cmd run build` och `npm.cmd run test:e2e` (21 av 21). De 8 nya testerna i `tests/e2e/demo.spec.ts` föll mot den tidigare implementationen och godkändes efter rättning. Alla 13 tidigare webbläsartester behölls.
+
+| ID | Delbevis i demon | Verifierat i Playwright |
+|---|---|---|
+| UX01 | Väntande kvitto finns kvar när administratören växlar arbetsläge. Kvittolistan ryms på 320 px och axe passerar på mobil i mörkt tema och dator i ljust tema. | Administratörens väntande kvitto finns kvar efter byte av arbetsläge. Sista platsens kvitto vid 100 procent. Två väntande kvitton. |
+| IN01 | Revisionskonflikt vid omförsök bevarar antalen, håller framstegen oförändrade och kräver en ny platskontroll. | Konflikt vid omförsök behåller det gamla utkastet för ny kontroll. |
+| IN02 | Ett eller flera kvitton kan öppnas från Mitt arbete efter omladdning, även när alla platser är räknade. Varje kontroll använder rätt operations-id. Visade framsteg backar aldrig när ett äldre kvitto hämtas. I samma arbetsyta fungerar återhämtningen även när lagring nekas. | Sista platsens kvitto vid 100 procent. Två väntande kvitton. Väntande kvitto med nekad lokal lagring. |
+| ID01, ID02 | Vid HTTP 401 skiljer arbetsytan en utgången demosession från ett tappat svar. En ny demosession får tomma fält och en gammal flik kan inte upprepa sparningen med den nya sessionen. | 401 vid sparning. 401 vid kvittokontroll. En gammal flik kan inte upprepa sparningen i en ny demosession. |
+
+Sessionstesterna avslutar sessionen i demo-API:t och verifierar riktiga HTTP 401-svar. Bevisen gäller demon och dess processminne. Utkast och väntande kvitton vid nekad lagring kan försvinna när arbetsytan stängs eller laddas om. Fysisk mobil, manuell skärmläsarkontroll och kraven för beständig identitet, företagsisolering och databaskvitton återstår.

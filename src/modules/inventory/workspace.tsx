@@ -4,25 +4,29 @@ import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Icon, ProgressBar } from '@/components/ui/visuals';
-import { emptyDrafts, readDemoDrafts, writeDemoDrafts } from './drafts';
+import { emptyDrafts, readDemoDrafts, removeDemoDrafts, writeDemoDrafts } from './drafts';
 import type { Draft, Drafts } from './drafts';
-import { parseQuantity } from './model';
-import type { CountCommand, Location, Progress, Receipt, ReceiptResult, SaveResult, Simulation, VerifyResult } from './model';
+import { demoScopeHeader, parseQuantity } from './model';
+import type { CountCommand, Location, Progress, Receipt, ReceiptResponse, SaveResult, Simulation, VerifyResult } from './model';
 
-type Screen = { kind: 'home' } | { kind: 'verify' } | { kind: 'count'; location: Location } |
+type Screen = { kind: 'home' } | { kind: 'verify' } | { kind: 'expired' } | { kind: 'count'; location: Location } |
   { kind: 'recovery'; code: string } | { kind: 'receipt'; receipt: Receipt };
 type SaveStatus = 'idle' | 'saving' | 'unknown' | 'checking' | 'missing' | 'conflict' | 'invalid';
 
-async function request<T>(body: object): Promise<T> {
+class DemoSessionExpired extends Error {}
+
+async function request<T>(scope: string, body: object): Promise<T> {
   const response = await fetch('/demo/api', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'Content-Type': 'application/json', [demoScopeHeader]: scope }, body: JSON.stringify(body),
     signal: AbortSignal.timeout(8000),
   });
+  if (response.status === 401) throw new DemoSessionExpired();
   if (!response.ok) throw new Error(String(response.status));
   return response.json() as Promise<T>;
 }
 
 const progressText = ({ completed, total }: Progress) => `${completed} av ${total} platser klara`;
+const storageWarning = 'Lokal lagring är otillgänglig. Utkast och väntande kvitton kan försvinna vid omladdning eller lägesbyte.';
 
 export function InventoryWorkspace({ initialProgress, scope }: { initialProgress: Progress; scope: string }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'home' });
@@ -52,22 +56,39 @@ export function InventoryWorkspace({ initialProgress, scope }: { initialProgress
     persist({ active: place, byCode: { ...draftsRef.current.byCode, [place]: draft } });
   }
 
+  function openPending(place: string) {
+    persist({ ...draftsRef.current, active: place });
+    setScreen({ kind: 'recovery', code: place });
+    setStatus('unknown');
+  }
+
+  function advanceProgress(next: Progress) {
+    setProgress((current) => next.completed > current.completed ? next : current);
+  }
+
+  function handleExpired(failure: unknown) {
+    if (!(failure instanceof DemoSessionExpired)) return false;
+    epoch.current++;
+    busy.current = true;
+    const cleared = emptyDrafts();
+    draftsRef.current = cleared;
+    setDrafts(cleared);
+    removeDemoDrafts(scope);
+    setScreen({ kind: 'expired' });
+    return true;
+  }
+
   async function verify(placeCode: string, acceptRevision = false) {
     if (busy.current) return;
     setError('');
     const normalized = placeCode.trim().toUpperCase();
     const existing = draftsRef.current.byCode[normalized];
-    if (existing?.pending) {
-      persist({ ...draftsRef.current, active: normalized });
-      setScreen({ kind: 'recovery', code: normalized });
-      setStatus('unknown');
-      return;
-    }
+    if (existing?.pending) return openPending(normalized);
     const attempt = ++epoch.current;
     busy.current = true;
     setVerifying(true);
     try {
-      const result = await request<VerifyResult>({ action: 'verify', code: normalized });
+      const result = await request<VerifyResult>(scope, { action: 'verify', code: normalized });
       if (attempt !== epoch.current) return;
       if (result.kind !== 'verified') {
         setError(result.kind === 'completed' ? 'Platsen är redan räknad.' : 'Platskoden finns inte i Huvudlagret, Zon A. Kontrollera koden och försök igen.');
@@ -76,13 +97,11 @@ export function InventoryWorkspace({ initialProgress, scope }: { initialProgress
       const { location } = result;
       const conflict = !acceptRevision && !!existing && (existing.conflict || existing.revision !== location.revision);
       setDraft(location.code, { values: existing?.values ?? {}, revision: conflict ? existing.revision : location.revision, conflict });
-      setProgress(result.progress);
+      advanceProgress(result.progress);
       setStatus(conflict ? 'conflict' : 'idle');
       setScreen({ kind: 'count', location });
     } catch (failure) {
-      if (attempt === epoch.current) setError(failure instanceof Error && failure.message === '401'
-        ? 'Demosessionen har upphört. Ladda om sidan för att välja en testroll igen.'
-        : 'Det gick inte att verifiera platsen. Försök igen.');
+      if (attempt === epoch.current && !handleExpired(failure)) setError('Det gick inte att verifiera platsen. Försök igen.');
     } finally {
       if (attempt === epoch.current) {
         busy.current = false;
@@ -129,28 +148,29 @@ export function InventoryWorkspace({ initialProgress, scope }: { initialProgress
     setScreen({ kind });
   }
 
-  function confirm(receipt: Receipt) {
+  function confirm(receipt: Receipt, latestProgress = receipt.progress) {
     const remaining = { ...draftsRef.current.byCode };
     delete remaining[receipt.code];
     persist({ active: null, byCode: remaining });
-    setProgress((current) => current.completed > receipt.progress.completed ? current : receipt.progress);
+    advanceProgress(latestProgress);
     setStatus('idle');
     setScreen({ kind: 'receipt', receipt });
   }
 
   async function send(command: CountCommand, fault: Simulation) {
+    if (busy.current) return;
     const attempt = ++epoch.current;
     busy.current = true;
     setStatus('saving');
     try {
-      const result = await request<SaveResult>({ action: 'save', command, simulation: fault });
+      const result = await request<SaveResult>(scope, { action: 'save', command, simulation: fault });
       if (attempt !== epoch.current) return;
       if (result.kind === 'saved') return confirm(result.receipt);
       const conflict = result.kind === 'conflict';
       setDraft(command.code, { ...draftsRef.current.byCode[command.code], pending: undefined, conflict });
       setStatus(conflict ? 'conflict' : 'invalid');
-    } catch {
-      if (attempt === epoch.current) setStatus('unknown');
+    } catch (failure) {
+      if (attempt === epoch.current && !handleExpired(failure)) setStatus('unknown');
     } finally {
       if (attempt === epoch.current) busy.current = false;
     }
@@ -162,12 +182,12 @@ export function InventoryWorkspace({ initialProgress, scope }: { initialProgress
     busy.current = true;
     setStatus('checking');
     try {
-      const result = await request<ReceiptResult>({ action: 'receipt', operationId: command.operationId });
+      const result = await request<ReceiptResponse>(scope, { action: 'receipt', operationId: command.operationId });
       if (attempt !== epoch.current) return;
-      if (result.kind === 'saved') confirm(result.receipt);
+      if (result.kind === 'saved') confirm(result.receipt, result.progress);
       else setStatus('missing');
-    } catch {
-      if (attempt === epoch.current) setStatus('unknown');
+    } catch (failure) {
+      if (attempt === epoch.current && !handleExpired(failure)) setStatus('unknown');
     } finally {
       if (attempt === epoch.current) busy.current = false;
     }
@@ -191,6 +211,20 @@ export function InventoryWorkspace({ initialProgress, scope }: { initialProgress
 
   if (restoring) return <p role="status" className="muted">Kontrollerar lokalt utkast …</p>;
 
+  if (screen.kind === 'expired') return (
+    <div className="task-width">
+      <section className="card task-card">
+        <h1 tabIndex={-1} ref={(node) => { focusTarget.current = node; }}>Demosessionen har upphört</h1>
+        <p className="muted">Gå till startsidan för att fortsätta.</p>
+        <form action="/demo/session" method="post">
+          <input type="hidden" name="scope" value={scope} />
+          <button type="submit" className="button primary" name="intent" value="end">Till demosessionens start<Icon name="arrow" /></button>
+        </form>
+      </section>
+    </div>
+  );
+
+  const pendingPlaces = Object.entries(drafts.byCode).filter(([, draft]) => draft.pending);
   if (screen.kind === 'home') return (
     <>
       <header className="page-heading"><h1 tabIndex={-1} ref={(node) => { focusTarget.current = node; }}>Mitt arbete</h1><p className="muted">Huvudlagret · Lagerarbete</p></header>
@@ -209,8 +243,18 @@ export function InventoryWorkspace({ initialProgress, scope }: { initialProgress
           <h2>{progress.nextCode ? 'Föreslagen plats' : 'Inventeringen är räknad'}</h2>
           {progress.nextCode && <><strong className="place-code">{progress.nextCode}</strong><p className="muted">Läs av koden på hyllans etikett för att öppna platsen.</p></>}
         </section>
+        {pendingPlaces.length > 0 && <section className="card detail-card" aria-labelledby="pending-receipts-title">
+          <header><h2 id="pending-receipts-title">Väntande kvitton</h2></header>
+          <ul className="detail-body pending-receipts">
+            {pendingPlaces.map(([place]) => <li key={place}>
+              <button type="button" className="button secondary" onClick={() => openPending(place)}>
+                <strong>{place}</strong><span>Öppna kvitto</span><Icon name="arrow" />
+              </button>
+            </li>)}
+          </ul>
+        </section>}
       </div>
-      {!storageAvailable && <p className="notice" role="status">Lokal lagring är otillgänglig. Utkast kan försvinna vid omladdning.</p>}
+      {!storageAvailable && <p className="notice" role="status">{storageWarning}</p>}
     </>
   );
 
@@ -271,7 +315,7 @@ export function InventoryWorkspace({ initialProgress, scope }: { initialProgress
           <div><p className="muted">Huvudlagret · Zon A</p><h1 tabIndex={-1} ref={(node) => { focusTarget.current = node; }}>{place}</h1></div>
           {screen.kind === 'count' && <span className="badge"><Icon name="check" />Verifierad</span>}
         </div>
-        {!storageAvailable && <p className="notice" role="status">Lokal lagring är otillgänglig. Utkast kan försvinna vid omladdning.</p>}
+        {!storageAvailable && <p className="notice" role="status">{storageWarning}</p>}
         {(status === 'saving' || status === 'checking') && <p className="notice" role="status">{status === 'saving' ? 'Sparar räkningen …' : 'Kontrollerar kvittot …'}</p>}
         {(status === 'unknown' || status === 'missing') && pending && <div className="notice">
           <p role="status"><strong>{status === 'unknown' ? 'Okänt resultat' : 'Inget kvitto hittades'}</strong></p>

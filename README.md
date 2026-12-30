@@ -27,17 +27,22 @@ Om PowerShell visar att `npm.ps1` inte kan köras, använd `npm.cmd run dev:demo
 1. Välj **Personal**. Under **Mitt arbete** visas **12 av 20 platser klara**.
 2. Öppna **Verifiera nästa plats**. Prova först `B-01-03`, sedan `A-01-03`.
 3. Ange `24` för sexkantsbulten och `0` för muttern. Ladda om fliken. Två antal ska finnas kvar. Ange `12` för brickan.
-4. Öppna **Felsimulering för demon** och välj **Tappat svar efter registrering**. Bekräfta platsen. När **Okänt resultat** visas väljer du **Kontrollera kvitto**. Kvittot visar **13 av 20 platser klara**.
+4. Öppna **Felsimulering för demon** och välj **Tappat svar efter registrering**. Bekräfta platsen. När **Okänt resultat** visas kan du välja **Mitt arbete**, ladda om fliken och öppna `A-01-03` under **Väntande kvitton**. Välj **Kontrollera kvitto**. Kvittot visar **13 av 20 platser klara**.
 5. Verifiera `A-01-04`. Den platsen har andra artiklar och tomma antalsfält.
 6. För att prova den andra rollen väljer du **Min profil** → **Avsluta demosession** och startar som administratör. Växla arbetsläge i profilen eller via sidomenyn på datorn. Under **Utseende** kan du prova ljust, mörkt och systemtema.
 
 Välj **Ändrad revision** för att prova en versionskonflikt. Bekräfta, kontrollera platsen igen när konflikten visas och granska de bevarade antalen innan du bekräftar på nytt. **Fördröjt svar** låter dig återvända till **Mitt arbete** och verifiera en annan plats medan föregående svar väntar.
 
-Avsluta demosessionen i profilen för att rensa utkast och demodata och börja om på 12 av 20. Utkast sparas i samma flik. Demokvitton och progress ligger i serverprocessens minne och försvinner vid omstart eller efter sex timmar. Temavalet sparas per testroll i webbläsaren.
+Flera väntande kvitton kan öppnas var för sig från **Mitt arbete**, även vid **20 av 20**. Efter omladdning eller byte av arbetsläge läses de från samma flik. Om kontrollen visar **Inget kvitto hittades** kan du kontrollera igen eller välja **Försök spara igen**. Omförsöket använder samma operations-id. Vid revisionskonflikt bevaras antalen så att du kan verifiera platsen på nytt och granska dem.
+
+Om demosessionen har upphört rensas arbetsytans utkast och väntande kvitton i fliken. **Till demosessionens start** tar dig vidare till rollvalet. Om en ny demosession redan har öppnats i webbläsaren leder knappen till den sessionen. Servern avvisar omförsök från den gamla arbetsytan när webbläsaren har en ny session.
+
+Avsluta demosessionen i profilen för att rensa utkast och demodata och börja om på 12 av 20. När lokal lagring nekas kan utkast och väntande kvitton användas i den öppna arbetsytan och kan försvinna vid omladdning eller lägesbyte. Demokvitton och framsteg ligger i serverprocessens minne och försvinner vid omstart eller efter sex timmar. Temavalet sparas per testroll i webbläsaren.
 
 ## Kontroller
 
 ```powershell
+npm.cmd ci
 npm.cmd run lint
 npm.cmd run typecheck
 npm.cmd test
@@ -48,9 +53,15 @@ npm.cmd run test:e2e
 
 Playwright provar det byggda projektet med och utan demoläge på port 3100 och 3101. CI installerar även de systembibliotek som Chromium behöver på Ubuntu. Den manuella provturen ovan går att köra i det lokala utvecklingsläget.
 
+Etapp 1B verifierades lokalt med Node.js 26.15.1 och npm 11.21.3. Ren installation, lint, typkontroll och produktionsbygge slutfördes. Alla 5 enhetstester och 21 webbläsartester godkändes. De 8 nya regressionstesterna kördes först mot den tidigare demon och återskapade felen. [Funktions- och testmatris](docs/PARITY.md#etapp-1b--verifierade-regressionstester)
+
 ## Skärmbilder
 
 | Vy | Ljust | Mörkt |
 |---|---|---|
 | Administratörens översikt, 1440 × 1000 | [Översikt](docs/screenshots/overview-light.png) | [Översikt](docs/screenshots/overview-dark.png) |
 | Räkning på lagerplats, 390 px bred | [Räkning](docs/screenshots/count-light.png) | [Räkning](docs/screenshots/count-dark.png) |
+
+- [Två väntande kvitton i ljust tema på dator](docs/screenshots/pending-two-light.png)
+- [Väntande kvitto vid 20 av 20 i mörkt tema på mobil](docs/screenshots/pending-final-dark.png)
+- [Utgången demosession på dator](docs/screenshots/session-expired-light.png)

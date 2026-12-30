@@ -9,8 +9,11 @@ export async function POST(request: Request) {
   const jar = await cookies();
   const role = form?.get('role');
   if (form?.get('intent') === 'end') {
-    if (session) endSession(session.id);
-    jar.set(demoCookie, '', { path: '/', maxAge: 0 });
+    const scope = form.get('scope');
+    if (!session || scope === null || scope === session.draftScope) {
+      if (session) endSession(session.id);
+      jar.set(demoCookie, '', { path: '/', maxAge: 0 });
+    }
     return new Response(null, { status: 303, headers: { Location: '/' } });
   }
   if (session) return new Response(null, { status: 303, headers: { Location: '/demo' } });

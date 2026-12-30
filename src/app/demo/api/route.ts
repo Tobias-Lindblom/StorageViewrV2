@@ -1,5 +1,6 @@
 import { activeSession, adminSummary, demoEnabled } from '@/modules/inventory/demo-server';
-import type { CountCommand, Simulation } from '@/modules/inventory/model';
+import { demoScopeHeader } from '@/modules/inventory/model';
+import type { CountCommand, ReceiptResponse, Simulation } from '@/modules/inventory/model';
 
 function reply(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -28,7 +29,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   if (!demoEnabled()) return reply({ kind: 'disabled' }, 404);
   const session = await activeSession();
-  if (!session) return reply({ kind: 'expired' }, 401);
+  const scope = request.headers.get(demoScopeHeader);
+  if (!session || (scope !== null && scope !== session.draftScope)) return reply({ kind: 'expired' }, 401);
   if (request.headers.get('sec-fetch-site') === 'cross-site' ||
     !request.headers.get('content-type')?.startsWith('application/json')) return reply({ kind: 'invalid' }, 400);
 
@@ -38,7 +40,9 @@ export async function POST(request: Request) {
     return reply(session.inventory.verify(body.code));
   }
   if (body?.action === 'receipt' && typeof body.operationId === 'string') {
-    return reply(session.inventory.receipt(body.operationId));
+    const result = session.inventory.receipt(body.operationId);
+    const response: ReceiptResponse = result.kind === 'saved' ? { ...result, progress: session.inventory.progress() } : result;
+    return reply(response);
   }
   if (body?.action === 'save') {
     const command = readCommand(body.command);

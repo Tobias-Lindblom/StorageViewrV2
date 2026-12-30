@@ -168,6 +168,9 @@ summary::-webkit-details-marker { display: none; }
 .hero-button svg:last-child { margin-left: auto; }
 .work-aside .place-code { font-size: 1.65rem; }
 .complete-label { display: flex; align-items: center; gap: .5rem; }
+.pending-receipts { list-style: none; margin: 0; gap: .55rem; }
+.pending-receipts .button { width: 100%; }
+.pending-receipts strong { margin-inline-end: auto; }
 
 .task-width { max-width: 680px; margin-inline: auto; }
 .task-card { padding: clamp(1rem, 3.5vw, 1.75rem); display: grid; gap: .8rem; }

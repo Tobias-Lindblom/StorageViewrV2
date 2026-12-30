@@ -1,5 +1,6 @@
 export type Role = 'staff' | 'admin';
 export type Simulation = 'normal' | 'lost' | 'conflict' | 'late';
+export const demoScopeHeader = 'x-storageviewr-demo-scope';
 
 export type Product = { id: string; name: string; image: string };
 export type Location = { code: string; revision: number; products: Product[] };
@@ -27,6 +28,7 @@ export type SaveResult =
   | { kind: 'conflict' | 'invalid' | 'changed-operation' };
 
 export type ReceiptResult = { kind: 'saved'; receipt: Receipt } | { kind: 'missing' };
+export type ReceiptResponse = { kind: 'saved'; receipt: Receipt; progress: Progress } | { kind: 'missing' };
 
 export function parseQuantity(value: string) {
   if (!/^\d+$/.test(value)) return null;

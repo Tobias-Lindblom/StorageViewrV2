@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import type { CountCommand, VerifyResult } from '../../src/modules/inventory/model';
 
 async function enter(page: Page, role = 'Personal') {
   await page.goto('/');
@@ -259,3 +260,218 @@ for (const theme of ['light', 'dark'] as const) {
     if (process.env.PLAYWRIGHT_SCREENSHOTS === '1') await page.screenshot({ path: `docs/screenshots/count-${theme}.png`, fullPage: true });
   });
 }
+
+const pendingReceipts = (page: Page) => page.getByRole('region', { name: 'Väntande kvitton' });
+const expiration = (page: Page) => page.getByRole('heading', { name: 'Demosessionen har upphört' });
+const recoveryScreenshots = process.env.PLAYWRIGHT_RECOVERY_SCREENSHOTS === '1';
+
+async function postInventory(page: Page, data: object) {
+  const response = await page.request.post('/demo/api', { data });
+  expect(response.ok()).toBe(true);
+  return response.json();
+}
+
+async function prepareCount(page: Page, code: string): Promise<CountCommand> {
+  const result: VerifyResult = await postInventory(page, { action: 'verify', code });
+  expect(result.kind).toBe('verified');
+  if (result.kind !== 'verified') throw new Error(`Platsen ${code} kunde inte verifieras`);
+  return {
+    code,
+    operationId: crypto.randomUUID(),
+    revision: result.location.revision,
+    quantities: Object.fromEntries(result.location.products.map(({ id }) => [id, 0])),
+  };
+}
+
+async function beginUncertainSave(page: Page, code: string, loseResponse = true): Promise<CountCommand> {
+  await verify(page, code);
+  const fields = page.getByRole('textbox', { name: /Antal/ });
+  await expect(fields).toHaveCount(3);
+  for (const [index, value] of ['24', '0', '12'].entries()) await fields.nth(index).fill(value);
+  if (loseResponse) await chooseFault(page, 'lost');
+  const save = page.waitForRequest((request) => request.url().endsWith('/demo/api') && request.postDataJSON()?.action === 'save');
+  await page.getByRole('button', { name: 'Bekräfta och spara plats' }).click();
+  const command: CountCommand = (await save).postDataJSON().command;
+  await expect(page.getByText('Okänt resultat', { exact: true })).toBeVisible();
+  return command;
+}
+
+async function openPending(page: Page, code: string) {
+  await expect(pendingReceipts(page)).toBeVisible();
+  await pendingReceipts(page).getByRole('button', { name: new RegExp(code) }).click();
+  await expect(page.getByRole('heading', { name: code })).toBeVisible();
+}
+
+async function checkPending(page: Page, operationId: string) {
+  const lookup = page.waitForRequest((request) => request.url().endsWith('/demo/api') && request.postDataJSON()?.action === 'receipt');
+  await page.getByRole('button', { name: 'Kontrollera kvitto', exact: true }).click();
+  expect((await lookup).postDataJSON().operationId).toBe(operationId);
+  await expect(page.getByRole('heading', { name: 'Plats sparad' })).toBeVisible();
+}
+
+async function expireDemo(page: Page) {
+  const response = await page.request.post('/demo/session', { form: { intent: 'end' }, maxRedirects: 0 });
+  expect(response.status()).toBe(303);
+}
+
+test('etapp 1B · sista platsens väntande kvitto kan öppnas efter omladdning vid 100 procent', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await enter(page);
+  for (let index = 3; index <= 9; index++) {
+    const command = await prepareCount(page, `A-01-0${index}`);
+    expect(await postInventory(page, { action: 'save', command })).toMatchObject({ kind: 'saved' });
+  }
+  await page.reload();
+  await expect(page.getByText('19 av 20 platser klara')).toBeVisible();
+  const last = await beginUncertainSave(page, 'A-01-10');
+  await page.getByRole('button', { name: 'Mitt arbete' }).click();
+  await page.reload();
+  await expect(page.getByText('20 av 20 platser klara')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Verifiera nästa plats' })).toHaveCount(0);
+  await expect(pendingReceipts(page)).toBeVisible();
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
+  if (recoveryScreenshots) await page.screenshot({ path: 'docs/screenshots/pending-final-dark.png' });
+  await openPending(page, last.code);
+  await checkPending(page, last.operationId);
+  await expect(page.getByText('20 av 20 platser klara')).toBeVisible();
+  await page.getByRole('button', { name: 'Till mitt arbete' }).click();
+  await expect(pendingReceipts(page)).toHaveCount(0);
+  expect(await (await page.request.get('/demo/api')).json()).toMatchObject({ completed: 20, nextCode: null });
+});
+
+test('etapp 1B · två väntande kvitton behåller sina id:n och det äldre kvittot sänker inte framstegen', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await enter(page);
+  const first = await beginUncertainSave(page, 'A-01-03');
+  await page.getByRole('button', { name: 'Mitt arbete' }).click();
+  const second = await beginUncertainSave(page, 'A-01-04');
+  await page.getByRole('button', { name: 'Mitt arbete' }).click();
+  await page.reload();
+  await expect(page.getByText('14 av 20 platser klara')).toBeVisible();
+  await expect(pendingReceipts(page).getByRole('button')).toHaveCount(2);
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
+  if (recoveryScreenshots) await page.screenshot({ path: 'docs/screenshots/pending-two-light.png' });
+  await page.setViewportSize({ width: 320, height: 750 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await openPending(page, first.code);
+  await checkPending(page, first.operationId);
+  await expect(page.getByText('14 av 20 platser klara')).toBeVisible();
+  await page.getByRole('button', { name: 'Mitt arbete' }).click();
+  await expect(pendingReceipts(page).getByRole('button')).toHaveCount(1);
+  const recent = await prepareCount(page, 'A-01-05');
+  expect(await postInventory(page, { action: 'save', command: recent })).toMatchObject({ kind: 'saved' });
+  await openPending(page, second.code);
+  await checkPending(page, second.operationId);
+  await expect(page.getByText('15 av 20 platser klara')).toBeVisible();
+  expect(await (await page.request.get('/demo/api')).json()).toMatchObject({ completed: 15, nextCode: 'A-01-06' });
+});
+
+test('etapp 1B · administratörens väntande kvitto finns kvar efter byte av arbetsläge', async ({ page }) => {
+  await enter(page, 'Administratör');
+  await page.getByRole('link', { name: 'Öppna lagerarbete' }).click();
+  const command = await beginUncertainSave(page, 'A-01-03');
+  await page.getByRole('link', { name: 'Byt till administration' }).click();
+  await expect(page.getByRole('heading', { name: 'Översikt' })).toBeVisible();
+  await page.getByRole('link', { name: 'Byt till lagerarbete' }).click();
+  await expect(page.getByText('Okänt resultat', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Mitt arbete' }).click();
+  await openPending(page, command.code);
+  await checkPending(page, command.operationId);
+});
+
+test('etapp 1B · 401 vid sparning leder till rollval och lämnar inga gamla utkast', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await enter(page);
+  await verify(page);
+  await enterCounts(page);
+  await expireDemo(page);
+  const rejected = page.waitForResponse((response) => response.url().endsWith('/demo/api') && response.status() === 401);
+  await page.getByRole('button', { name: 'Bekräfta och spara plats' }).click();
+  await rejected;
+  await expect(expiration(page)).toBeVisible();
+  await expect(page.getByText('Okänt resultat', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: /Antal/ })).toHaveCount(0);
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('storageviewr:drafts:')))).toEqual([]);
+  if (recoveryScreenshots) await page.screenshot({ path: 'docs/screenshots/session-expired-light.png' });
+  await page.getByRole('button', { name: 'Till demosessionens start' }).click();
+  await expect(page.getByRole('heading', { name: 'Prova inventering' })).toBeVisible();
+  await page.getByRole('button', { name: /^Personal/ }).click();
+  await expect(page.getByText('12 av 20 platser klara')).toBeVisible();
+  await verify(page);
+  await expect(page.getByRole('textbox', { name: 'Antal Sexkantsbult M8-40' })).toHaveValue('');
+});
+
+test('etapp 1B · 401 vid kvittokontroll skiljs från ett tappat svar', async ({ page }) => {
+  await enter(page);
+  await beginUncertainSave(page, 'A-01-03');
+  await expireDemo(page);
+  const rejected = page.waitForResponse((response) => response.url().endsWith('/demo/api') && response.status() === 401);
+  await page.getByRole('button', { name: 'Kontrollera kvitto', exact: true }).click();
+  await rejected;
+  await expect(expiration(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Kontrollera kvitto', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Försök spara igen' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Till demosessionens start' }).click();
+  await expect(page.getByRole('heading', { name: 'Prova inventering' })).toBeVisible();
+});
+
+test('etapp 1B · en gammal flik kan inte upprepa sparningen i en ny demosession', async ({ page }) => {
+  await enter(page);
+  await page.route('**/demo/api', (route) => route.request().postDataJSON()?.action === 'save'
+    ? route.abort('connectionreset') : route.continue());
+  const command = await beginUncertainSave(page, 'A-01-03', false);
+  await page.unroute('**/demo/api');
+  await page.getByRole('button', { name: 'Kontrollera kvitto', exact: true }).click();
+  await expect(page.getByText('Inget kvitto hittades')).toBeVisible();
+  await expireDemo(page);
+  await page.request.post('/demo/session', { form: { role: 'staff' }, maxRedirects: 0 });
+  const current = await prepareCount(page, command.code);
+  expect(current.revision).toBe(command.revision);
+  await page.getByRole('button', { name: 'Försök spara igen' }).click();
+  await expect(expiration(page)).toBeVisible();
+  expect(await (await page.request.get('/demo/api')).json()).toMatchObject({ completed: 12 });
+  expect(await postInventory(page, { action: 'receipt', operationId: command.operationId })).toEqual({ kind: 'missing' });
+  await page.getByRole('button', { name: 'Till demosessionens start' }).click();
+  await expect(page.getByRole('heading', { name: 'Mitt arbete' })).toBeVisible();
+  await expect(pendingReceipts(page)).toHaveCount(0);
+  await verify(page);
+  await expect(page.getByRole('textbox', { name: 'Antal Sexkantsbult M8-40' })).toHaveValue('');
+});
+
+test('etapp 1B · konflikt vid omförsök behåller det gamla utkastet för ny kontroll', async ({ page }) => {
+  await enter(page);
+  await page.route('**/demo/api', (route) => route.request().postDataJSON()?.action === 'save'
+    ? route.abort('connectionreset') : route.continue());
+  const command = await beginUncertainSave(page, 'A-01-03', false);
+  await page.unroute('**/demo/api');
+  await page.getByRole('button', { name: 'Mitt arbete' }).click();
+  await openPending(page, command.code);
+  await page.getByRole('button', { name: 'Kontrollera kvitto', exact: true }).click();
+  await expect(page.getByText('Inget kvitto hittades')).toBeVisible();
+  const change = { ...command, operationId: crypto.randomUUID() };
+  expect(await postInventory(page, { action: 'save', command: change, simulation: 'conflict' })).toEqual({ kind: 'conflict' });
+  const retry = page.waitForRequest((request) => request.url().endsWith('/demo/api') && request.postDataJSON()?.action === 'save');
+  await page.getByRole('button', { name: 'Försök spara igen' }).click();
+  expect((await retry).postDataJSON().command).toEqual(command);
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Platsen har ändrats');
+  expect(await (await page.request.get('/demo/api')).json()).toMatchObject({ completed: 12 });
+  await page.getByRole('button', { name: 'Kontrollera platsen igen' }).click();
+  await expect(page.getByRole('textbox', { name: 'Antal Sexkantsbult M8-40' })).toHaveValue('24');
+  await expect(page.getByRole('textbox', { name: 'Antal Mutter M8-01' })).toHaveValue('0');
+  await page.getByRole('button', { name: 'Bekräfta och spara plats' }).click();
+  await expect(page.getByText('13 av 20 platser klara')).toBeVisible();
+});
+
+test('etapp 1B · väntande kvitto kan kontrolleras från Mitt arbete med nekad lokal lagring', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('test'); } }); });
+  await enter(page);
+  const command = await beginUncertainSave(page, 'A-01-03');
+  await page.getByRole('button', { name: 'Mitt arbete' }).click();
+  await expect(page.getByText('Lokal lagring är otillgänglig', { exact: false })).toBeVisible();
+  await openPending(page, command.code);
+  await checkPending(page, command.operationId);
+  await expect(page.getByText('13 av 20 platser klara')).toBeVisible();
+});
