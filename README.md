@@ -59,6 +59,33 @@ Efter kvittorättningen godkändes 5 enhetstester och 25 webbläsartester med sa
 
 Etapp 2A:s kontroll av MongoDB, Mongoose och Auth.js ligger i ett separat testprojekt. Se [teknikbeslutet](docs/decisions/0001-databas-identitet-drift.md) och [kommandona för den lokala prövningen](experiments/etapp-2a/README.md).
 
+## Databasgrund för etapp 2B
+
+Huvudprojektet har servermodeller för användare, företag och medlemskap. Databasen ansluts först när serverkod begär det. Bygge, demostart och demotester kan köras med `MONGODB_URI`, `MONGODB_DB` och `MONGOD_BIN` borttagna och utan en MongoDB-process.
+
+Installera eller packa upp MongoDB Community Server 9.0.9 för din plattform. Sätt `MONGOD_BIN` till binärens sökväg om `mongod` saknas på `PATH`. Kör från projektroten efter `npm.cmd ci`.
+
+```powershell
+$env:MONGOD_BIN = 'C:\sökväg\till\mongod.exe'
+npm.cmd run test:db
+```
+
+Testköraren startar en tillfällig, skrivbar ennodsreplika på `127.0.0.1` och kör indexkommandot mot isolerade databaser. Följ fallen där samma aktör är `admin` i A, `staff` i B och nekas i C. Efter inaktivering i A kan en ny klient fortfarande läsa `staff` i B. Köraren stänger sin egen process och tar bort sin temporära datakatalog. Den använder egna anslutningsinställningar oavsett vad terminalen har för `MONGODB_URI` och `MONGODB_DB`.
+
+Om binären inte hittas, kontrollera `MONGOD_BIN` eller kör `mongod --version`. Om Windows ger `0xC0000135`, kontrollera att Microsoft Visual C++ Redistributable för x64 finns installerat. [Microsofts nedladdningssida](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+
+Indexkommandot kan också köras separat mot en egen tillfällig lokal replika. Byt port och replikanamn till de värden du startade den med. `--database` måste matcha `MONGODB_DB` och börja med `storageviewr_2b_`. Adressen måste använda `127.0.0.1`, en explicit port och `directConnection=true`. `replicaSet` får också anges.
+
+```powershell
+$env:MONGODB_URI = 'mongodb://127.0.0.1:27018/?directConnection=true&replicaSet=storageviewr_2b'
+$env:MONGODB_DB = 'storageviewr_2b_example'
+npm.cmd run db:indexes -- --database storageviewr_2b_example
+```
+
+Kommandot skapar saknade samlingar och verifierar medlemsindexet. En upprepad körning bevarar poster och andra index. Om dubbletter eller en oförenlig indexdefinition blockerar steget ger kommandot felkod. Granska den valda testdatabasens poster och index innan du försöker igen. Ingen automatisk rensning görs.
+
+CI-jobbet `database` är separat från de befintliga kontrollerna. Det hämtar en versionslåst MongoDB-binär för Ubuntu 24.04, verifierar dess SHA-256 och startar samma testkörning utan tjänstekonton eller hemligheter. Lokalt utfall och status för GitHub Actions redovisas i [funktions- och testmatrisen](docs/PARITY.md#etapp-2b--databasgrund-i-huvudprojektet).
+
 ## Skärmbilder
 
 | Vy | Ljust | Mörkt |

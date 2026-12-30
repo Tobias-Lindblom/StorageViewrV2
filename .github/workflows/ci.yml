@@ -18,3 +18,28 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  database:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Hämta och verifiera MongoDB 9.0.9
+        env:
+          MONGODB_ARCHIVE: mongodb-linux-x86_64-ubuntu2404-9.0.9.tgz
+          MONGODB_SHA256: 4014a778b3d8a9cbfa10d442309e81fc595abd924ddeb65e55a7e7b0db4ede59
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/$MONGODB_ARCHIVE"
+          mongo_dir="$RUNNER_TEMP/storageviewr-mongodb-9.0.9"
+          curl --fail --silent --show-error --location --retry 2 "https://fastdl.mongodb.org/linux/$MONGODB_ARCHIVE" --output "$archive"
+          printf '%s  %s\n' "$MONGODB_SHA256" "$archive" | sha256sum --check
+          mkdir -p "$mongo_dir"
+          tar -xzf "$archive" --strip-components=1 -C "$mongo_dir"
+          "$mongo_dir/bin/mongod" --version
+          printf 'MONGOD_BIN=%s\n' "$mongo_dir/bin/mongod" >> "$GITHUB_ENV"
+      - run: npm run test:db

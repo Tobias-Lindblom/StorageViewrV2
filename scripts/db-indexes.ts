@@ -1,0 +1,56 @@
+import { readDatabaseConfig, DatabaseConfigurationError } from '../src/infrastructure/database/config.ts';
+import { connectDatabase, closeDatabase, DatabaseError } from '../src/infrastructure/database/connection.ts';
+import { getUserModel } from '../src/modules/identity/user.ts';
+import { getOrganizationModels, membershipIndex } from '../src/modules/organizations/models.ts';
+
+async function main() {
+  const [flag, target, ...rest] = process.argv.slice(2);
+  if (flag !== '--database' || !target || rest.length > 0) {
+    throw new DatabaseConfigurationError('Ange mål med npm run db:indexes -- --database <testdatabas>.');
+  }
+  const config = readDatabaseConfig();
+  const localUri = /^mongodb:\/\/127\.0\.0\.1:\d+\/\?directConnection=true(?:&replicaSet=[\w-]+)?$/u;
+  if (target !== config.name || !target.startsWith('storageviewr_2b_') || !localUri.test(config.uri)) {
+    throw new DatabaseConfigurationError('Ange samma lokala testdatabas i --database och MONGODB_DB. Se README för tillåtna testmål.');
+  }
+
+  const connection = await connectDatabase();
+  const User = getUserModel(connection);
+  const { Organization, Membership } = getOrganizationModels(connection);
+  const { keys, options } = membershipIndex;
+  try {
+    await Membership.collection.createIndex(keys, options);
+    const index = (await Membership.collection.indexes()).find(({ name }) => name === options.name);
+    if (!index || index.unique !== true || index.sparse || index.partialFilterExpression ||
+        JSON.stringify(Object.entries(index.key)) !== JSON.stringify(Object.entries(keys))) {
+      throw new Error('incompatible-index');
+    }
+    await User.createCollection();
+    await Organization.createCollection();
+    console.log('Samlingar och det unika medlemsindexet är verifierade.');
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? error.code : undefined;
+    if (code === 11000) {
+      throw new DatabaseError('Befintliga dubbletter hindrar medlemsindexet. Granska dubbletterna innan du kör kommandot igen.');
+    }
+    if (code === 85 || code === 86 || (error instanceof Error && error.message === 'incompatible-index')) {
+      throw new DatabaseError('En oförenlig indexdefinition hindrar medlemsindexet. Granska befintliga index innan du kör kommandot igen.');
+    }
+    throw new DatabaseError('Det gick inte att skapa eller verifiera databasens index. Kontrollera databasens behörigheter och tillgänglighet.');
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(error instanceof DatabaseConfigurationError || error instanceof DatabaseError
+    ? error.message : 'Indexkommandot misslyckades.');
+  process.exitCode = 1;
+} finally {
+  try {
+    await closeDatabase();
+  } catch {
+    console.error('Det gick inte att stänga databasanslutningen.');
+    process.exitCode = 1;
+  }
+}

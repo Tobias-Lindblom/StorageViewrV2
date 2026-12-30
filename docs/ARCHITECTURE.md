@@ -4,7 +4,7 @@
 
 Next.js App Router, React, TypeScript strict, npm och CSS-variabler i en enda applikation. Utgå från stabila kompatibla versioner och aktiv Node LTS. Kontrollera stödet på byggdagen och lås det som faktiskt fungerar. Playwright provar webbläsarflöden och enhetstesterna provar domänregler. Den första demonstrationen kan köras lokalt utan leverantörskonton.
 
-Den lokala demon kör Next.js 16.5.3, React 19.3.1 och Node.js 26.15.1. `src/modules/inventory/demo-server.ts` hanterar fiktiva roller och instanser av räkningsmodellen per demosession. App Router läser sessionen via en HttpOnly-cookie och kontrollerar demoläget även i byggd app. Kvitto och progress registreras synkront i en process. Utkast ligger i flikens `sessionStorage` och kontrolleras mot aktuell platsrevision när de öppnas. Den här tekniska grunden ger underlag för att granska arbetsflödet med exempeldata. Beständig identitet, databastransaktioner och företagsisolering hör till senare etapper.
+Den lokala demon kör Next.js 16.5.3, React 19.3.1 och Node.js 26.15.1. `src/modules/inventory/demo-server.ts` hanterar fiktiva roller och instanser av räkningsmodellen per demosession. App Router läser sessionen via en HttpOnly-cookie och kontrollerar demoläget även i byggd app. Kvitto och progress registreras synkront i en process. Utkast ligger i flikens `sessionStorage` och kontrolleras mot aktuell platsrevision när de öppnas. Demon använder exempeldata och har inget beroende på databasgrunden från etapp 2B.
 
 Next.js och React ger ett gemensamt projekt för sidor, interaktion och lokala dataanrop. `server-only` spärrar import av demosessioner och ekonomiexempel i klientkod. TypeScript och ESLint kontrollerar koden, Nodes inbyggda testkörare provar räkningsreglerna och Playwright med axe provar det byggda projektet i webbläsaren. ESLint är kvar på version 9 eftersom tre tillägg i Next.js lintkonfiguration har stöd till och med den versionen.
 
@@ -27,6 +27,21 @@ E-post och lösenord är arbetsantagandet. Applikationen äger användarkonton o
 
 Databasleverantör, region, nätverksåtkomst och prisplan avgörs inför anslutning av en driftmiljö. MongoDB Atlas är ett förslag. Inloggningsmetod, kontomigrering och e-posttjänst är också öppna. Återställningsmål, filförvaring, lagringstider, PWA-lagring på delade enheter och bevarande av v1:s QR-domän ingår i planeringen inför pilot.
 
+## Databasgrund i huvudprojektet
+
+| Plats | Ansvar |
+|---|---|
+| `src/infrastructure/database` | Validerar `MONGODB_URI` och `MONGODB_DB` vid första begäran om anslutning. Återanvänder löfte och öppen Mongoose-anslutning per varm Node.js-instans med en konfigurerad databas. |
+| `src/modules/identity/user.ts` | `User` har stabilt MongoDB-`_id` och explicit aktiv status. Framtida sessionskod kopplar en verifierad inloggningsidentitet till detta id. |
+| `src/modules/organizations/models.ts` | `Organization` har `_id`, validerat namn och aktiv status. `Membership` har obligatoriska `organizationId` och `userId`, aktiv status och rollen `staff` eller `admin`. Det unika indexet gäller paret även när medlemskapet är inaktivt. |
+| `src/modules/organizations/lookup-membership.ts` | Läser ett aktuellt medlemskap för den verifierade aktörens id och valt företag. Returnerar `{ userId, organizationId, role }` för tre aktiva poster. |
+| `scripts/db-indexes.ts` | Skapar och verifierar medlemsindex och samlingar vid uttrycklig körning mot en lokal 2B-testdatabas. |
+| `scripts/run-db-tests.mjs` och `tests/integration/database.test.ts` | Startar och stänger en egen MongoDB-replika, kör huvudprojektets indexkommando och prövar de beständiga reglerna. |
+
+Uppslaget validerar båda id:n innan anslutning och avgränsar medlemsfrågan till användar- och företagsparet. Det läser aktiv status på nytt varje gång, returnerar `null` vid nekad åtkomst och ger separata fel vid problem med konfiguration eller databas. Framtida sessionskod måste tillhandahålla en betrodd aktör. Roll hämtas ur det aktuella medlemskapet och är frikopplad från presentationens arbetsläge.
+
+Servermodulerna skyddas med `server-only`. CLI och integrationstester använder samma implementation med Nodes `react-server`-villkor i sina egna processer. Anslutningen har en poolgräns på fem och en tidsgräns på tre sekunder vardera för serverval och väntan på en poolanslutning. Ett misslyckat första försök tas ur anslutningscachen så att nästa försök kan öppna en ny anslutning. Mongoose återanvänder modeller per anslutning. Automatisk skapning av samlingar och index är avstängd, liksom buffring av modellkommandon. Indexkommandot skapar saknade strukturer och bevarar befintliga poster och andra index.
+
 ## Dataflöde efter första leveransen
 
 - Behörighetskedja: verifierad session → aktivt medlemskap → tillåten åtgärd → objekt inom företaget → minimalt svar. Avvisa korsreferenser. Lägg ett skydd både vid rutten och där data hämtas. Klientens roll och företags-id kan inte bevisa åtkomst.
@@ -36,3 +51,9 @@ Databasleverantör, region, nätverksåtkomst och prisplan avgörs inför anslut
 - Låt stora inventeringar ha delmängder under ett gemensamt underlag. Lagra beslut löpande. Inga delvis publicerade startsaldon, delvis signerade inventeringar eller tysta gränser på sista sidan. Kontrollera mängden nödvändiga beslut mot den faktiska revisionsbundna mängden.
 - Utkast är lokala och märkta med användare, företag, inventering, plats och version. Rensa vid utloggning och förlorad åtkomst. Återuppta efter ny kontroll. Vid nekad lagring, varna innan användaren lämnar. Ingen bakgrundskö för oövervakade saldoändringar.
 - Prestanda: mät första användbara vy, tangenttryck till bild, tid till kvitto och tid till nästa plats separat. Börja med mål under 100 ms till återkoppling och 500 ms till kvitto vid vanlig belastning, 1 sekund vid 500 artiklar på samma plats. Dokumentera enhet, nät, datamängd, version och p50/p95. Mät minst 50 varma prov per jämförelse och redovisa kallstarter separat. Dessa är föreslagna mål, inga påståenden om dagens drift.
+
+Tre öppna kontrollfall för lagerarbetet efter etapp 2B.
+
+- Avvisa en flytt med källplats i ett annat företag utan sidoeffekt på saldo, historik eller kvitto.
+- Neka en annan aktör åtkomst till originalkvittot när aktören skickar samma operations-id.
+- Tillåt två företag att använda samma operations-id oberoende av varandra.

@@ -77,3 +77,24 @@ Den separata prövningen installerades från sin låsfil och byggdes med Next.js
 | IN02 | Två samtidiga anrop med samma operations-id ger en effekt och samma kvitto. Ett ändrat omförsök avvisas, en ny klient läser originalkvittot och en separat konkurrerande gammal revision stoppas. Delbeviset gäller prövningens flytt. | Samtidiga omförsök ger samma beständiga kvitto. En separat konkurrerande operation med gammal revision kan inte skriva över flytten. |
 
 Sessionsproven använder riktiga Auth.js-sessioner med fiktiva konton. Flyttesten prövar verkliga MongoDB-transaktioner med ett fiktivt aktörssammanhang direkt i datalagret. Produktionsraderna i matrisen behåller status Öppen. [Teknikbeslut](decisions/0001-databas-identitet-drift.md)
+
+## Etapp 2B · databasgrund i huvudprojektet
+
+2026-12-30 · v0.1.0, utgångspunkt `c9553f7`. Ren körning på Windows med Node.js 26.15.1, npm 11.21.3, Mongoose 9.14.2 och MongoDB Community 9.0.9.
+
+| ID | Delbevis på verklig, lokal MongoDB-replika | Fall i `tests/integration/database.test.ts` |
+|---|---|---|
+| ID01 | Avstängt eller borttaget medlemskap nekas vid nästa uppslag. Det andra företaget påverkas inte. Efter återanslutning gäller fortfarande nekad åtkomst i A och `staff` i B. Ändrad roll gäller vid nästa uppslag på samma anslutning. Kvarvarande medlemsrad ger ingen åtkomst efter inaktivering eller borttagning av konto eller företag. | Inaktivering och borttagning, ändrad roll, inaktiv eller borttagen användare och organisation. |
+| ID02 | Samma aktör får `admin` i A, `staff` i B och nekas i C. Två aktörer i samma företag får sina egna roller. Felaktiga id:n nekas innan databasfråga och ogiltig sparad roll nekas. Samtidiga insättningar för samma par ger exakt en medlemsrad och MongoDB-fel `11000` för den andra. | Företagsbundna roller, uppslag för efterfrågad aktör, validering av id och roll, samtidiga insättningar och unikhet för inaktiv rad. |
+
+| Kontroll | Ny lokal körning |
+|---|---|
+| `npm.cmd ci` | Godkänd. npm rapporterade 0 kända sårbarheter vid installationen. |
+| `npm.cmd run lint` och `npm.cmd run typecheck` | Godkända med de nya TypeScript-filerna medräknade. |
+| `npm.cmd test` | 5 av 5 befintliga enhetstester godkända. |
+| `npm.cmd run build` och `npm.cmd run test:e2e` | Bygge godkänt och 25 av 25 befintliga Playwright-fall godkända i Chromium utan databasvariabler eller körande MongoDB. |
+| `npm.cmd run test:db` | 14 av 14 nya integrationstester godkända. Testerna omfattar indexkommandot i en ny databas, upprepad körning med bevarade poster och index, dubbletter och oförenlig indexdefinition. Anslutningsproven omfattar återanvändning, konfigurationsfel och återhämtning efter anslutningsfel. Körning med saknad `mongod` gav felkod 1 med vägledning och lämnade ingen testinstans eller temporär datakatalog. |
+
+ID01 och ID02 är fortsatt öppna för produktionsappen. Sessions- och lageråtkomst återstår. De 7 fallen i 2A-experimentet hör till den tidigare separata körningen. De tre öppna fallen för flytt och kvitton finns i [arkitekturen](ARCHITECTURE.md#dataflöde-efter-första-leveransen).
+
+CI-konfigurationen har ett separat `database`-jobb. Den versionslåsta Ubuntu 24.04-artefakten för MongoDB 9.0.9 hämtades och dess SHA-256 verifierades lokalt. Jobbet har ingen genomförd GitHub Actions-körning i 2B. Körningen för utgångspunkten `c9553f7` hade status **misslyckad**, utan körda steg redovisade för `verify`. [Tidigare GitHub Actions-körning](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52821078397)

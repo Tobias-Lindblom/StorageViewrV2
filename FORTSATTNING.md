@@ -1,8 +1,8 @@
-# Nästa körning i Codex · etapp 2B
+# Nästa körning i Codex · förslag för etapp 2C
 
-Använd efter granskad etapp 2A. MongoDB, Mongoose, Auth.js och Vercel är valda. Beslut, kvarstående frågor och testbevis finns i [teknikbeslutet](docs/decisions/0001-databas-identitet-drift.md) och [funktionsmatrisen](docs/PARITY.md#etapp-2a--isolerad-teknisk-prövning).
+Använd efter granskad etapp 2B. Huvudprojektets databasgrund kan slå upp aktuellt medlemskap för en betrodd aktör. Auth.js är valt för framtida autentisering. [Teknikbeslut](docs/decisions/0001-databas-identitet-drift.md) · [Testbevis för 2B](docs/PARITY.md#etapp-2b--databasgrund-i-huvudprojektet)
 
-> Läs AGENTS.md, docs/ARCHITECTURE.md, docs/ROADMAP.md, docs/PARITY.md och gällande teknikbeslut. Kontrollera aktuell kod, diff och lokal teststatus. Bygg enbart databasgrunden för User, Organization och Membership i v2. Lägg Mongoose-åtkomst på servern, förbered en repeterbar indexändring och verifiera det unika indexet för företag och användare. Prova aktivt medlemskap och åtkomst över företagsgränser på en isolerad lokal MongoDB-replika. Kontrollera demon från ren installation och testa nytt databasflöde separat. Redovisa uppmätta resultat och övriga förutsättningar i funktionsmatrisen. Inloggningsgränssnitt, verklig migrering och driftstart kommer i egna uppdrag.
+> Läs AGENTS.md, docs/ARCHITECTURE.md, docs/ROADMAP.md, docs/PARITY.md och gällande teknikbeslut. Avgränsa arbetet till serverns sessionsgräns. Använd tester med lokala fiktiva konton för att koppla ett verifierat Auth.js-anrop till användarens interna id och det aktuella företagsmedlemskapet. Prova saknad, utgången och återkallad session samt förlorat medlemskap efter verifierad session. Verifiera att democookie och klientens roll aldrig ger åtkomst. Bevara demon och använd 2B:s lokala databastester. Ta fram separata uppdrag för inloggningsgränssnitt, inbjudan, kontomigrering och driftstart.
 
 ## Mall för senare uppdrag
 
