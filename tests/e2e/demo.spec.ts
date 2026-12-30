@@ -412,6 +412,7 @@ test('etapp 1B · 401 vid kvittokontroll skiljs från ett tappat svar', async ({
   await page.getByRole('button', { name: 'Kontrollera kvitto', exact: true }).click();
   await rejected;
   await expect(expiration(page)).toBeVisible();
+  await expect(page.getByText('Det gick inte att bekräfta om räkningen sparades.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Kontrollera kvitto', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Försök spara igen' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Till demosessionens start' }).click();
@@ -475,3 +476,40 @@ test('etapp 1B · väntande kvitto kan kontrolleras från Mitt arbete med nekad 
   await checkPending(page, command.operationId);
   await expect(page.getByText('13 av 20 platser klara')).toBeVisible();
 });
+
+for (const action of ['save', 'receipt'] as const) {
+  for (const key of ['operationId', 'code'] as const) {
+    test(`${action} ska avvisa kvitto med fel ${key}`, async ({ page }) => {
+      await enter(page);
+      if (action === 'receipt') {
+        await beginUncertainSave(page, 'A-01-03');
+      } else {
+        await verify(page);
+        await enterCounts(page);
+      }
+
+      let operationId = '';
+      await page.route('**/demo/api', async (route) => {
+        if (route.request().postDataJSON()?.action !== action) return route.continue();
+        const response = await route.fetch();
+        const result = await response.json();
+        operationId = result.receipt.operationId;
+        result.receipt[key] = key === 'code' ? 'A-01-04' : crypto.randomUUID();
+        await route.fulfill({ response, json: result });
+      });
+      const name = action === 'receipt' ? 'Kontrollera kvitto' : 'Bekräfta och spara plats';
+      const done = page.waitForResponse((response) => response.url().endsWith('/demo/api') && response.request().postDataJSON()?.action === action);
+      await page.getByRole('button', { name, exact: true }).click();
+      expect((await done).status()).toBe(200);
+      await expect(page.getByText('Okänt resultat', { exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Plats sparad' })).toHaveCount(0);
+
+      await page.unroute('**/demo/api');
+      await page.getByRole('button', { name: 'Mitt arbete' }).click();
+      await expect(page.getByText('12 av 20 platser klara')).toBeVisible();
+      await openPending(page, 'A-01-03');
+      await checkPending(page, operationId);
+      await expect(page.getByText('13 av 20 platser klara')).toBeVisible();
+    });
+  }
+}

@@ -53,3 +53,10 @@ Webbläsarproven omfattar tangentbord, ljust och mörkt tema, systemtema, 320 px
 | ID01, ID02 | Vid HTTP 401 skiljer arbetsytan en utgången demosession från ett tappat svar. En ny demosession får tomma fält och en gammal flik kan inte upprepa sparningen med den nya sessionen. | 401 vid sparning. 401 vid kvittokontroll. En gammal flik kan inte upprepa sparningen i en ny demosession. |
 
 Sessionstesterna avslutar sessionen i demo-API:t och verifierar riktiga HTTP 401-svar. Bevisen gäller demon och dess processminne. Utkast och väntande kvitton vid nekad lagring kan försvinna när arbetsytan stängs eller laddas om. Fysisk mobil, manuell skärmläsarkontroll och kraven för beständig identitet, företagsisolering och databaskvitton återstår.
+
+### Kompletterande kvittovalidering
+
+2026-12-30 · v0.1.0 med uppföljning av etapp 1B, Node.js 26.15.1 och npm 11.21.3. Ren installation, lint, typkontroll och produktionsbygge godkändes lokalt. `npm.cmd test` gav 5 av 5 godkända enhetstester och `npm.cmd run test:e2e` gav 25 av 25 godkända webbläsartester i Chromium.
+
+- **IN02** De fyra kompletterande fallen `save ska avvisa kvitto med fel …` och `receipt ska avvisa kvitto med fel …` i `tests/e2e/demo.spec.ts` föll före rättningen och passerade efteråt. Vid fel platskod eller operations-id ligger räkningen kvar som väntande, framstegen är oförändrade i vyn och det riktiga kvittot kan hämtas senare med ursprungligt operations-id.
+- **ID01** Det befintliga testet för 401 vid kvittokontroll verifierar nu även att meddelandet anger att räkningen inte gick att bekräfta. Knappen till demosessionens start fungerar fortfarande.

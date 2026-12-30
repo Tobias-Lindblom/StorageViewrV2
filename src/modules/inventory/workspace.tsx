@@ -9,7 +9,7 @@ import type { Draft, Drafts } from './drafts';
 import { demoScopeHeader, parseQuantity } from './model';
 import type { CountCommand, Location, Progress, Receipt, ReceiptResponse, SaveResult, Simulation, VerifyResult } from './model';
 
-type Screen = { kind: 'home' } | { kind: 'verify' } | { kind: 'expired' } | { kind: 'count'; location: Location } |
+type Screen = { kind: 'home' } | { kind: 'verify' } | { kind: 'expired'; uncertainSave: boolean } | { kind: 'count'; location: Location } |
   { kind: 'recovery'; code: string } | { kind: 'receipt'; receipt: Receipt };
 type SaveStatus = 'idle' | 'saving' | 'unknown' | 'checking' | 'missing' | 'conflict' | 'invalid';
 
@@ -70,11 +70,12 @@ export function InventoryWorkspace({ initialProgress, scope }: { initialProgress
     if (!(failure instanceof DemoSessionExpired)) return false;
     epoch.current++;
     busy.current = true;
+    const uncertainSave = Object.values(draftsRef.current.byCode).some((draft) => !!draft.pending);
     const cleared = emptyDrafts();
     draftsRef.current = cleared;
     setDrafts(cleared);
     removeDemoDrafts(scope);
-    setScreen({ kind: 'expired' });
+    setScreen({ kind: 'expired', uncertainSave });
     return true;
   }
 
@@ -148,11 +149,15 @@ export function InventoryWorkspace({ initialProgress, scope }: { initialProgress
     setScreen({ kind });
   }
 
-  function confirm(receipt: Receipt, latestProgress = receipt.progress) {
+  function confirm(command: CountCommand, receipt: Receipt | undefined, latestProgress?: Progress) {
+    if (!receipt || receipt.operationId !== command.operationId || receipt.code !== command.code) {
+      setStatus('unknown');
+      return;
+    }
     const remaining = { ...draftsRef.current.byCode };
-    delete remaining[receipt.code];
+    delete remaining[command.code];
     persist({ active: null, byCode: remaining });
-    advanceProgress(latestProgress);
+    advanceProgress(latestProgress ?? receipt.progress);
     setStatus('idle');
     setScreen({ kind: 'receipt', receipt });
   }
@@ -165,7 +170,7 @@ export function InventoryWorkspace({ initialProgress, scope }: { initialProgress
     try {
       const result = await request<SaveResult>(scope, { action: 'save', command, simulation: fault });
       if (attempt !== epoch.current) return;
-      if (result.kind === 'saved') return confirm(result.receipt);
+      if (result.kind === 'saved') return confirm(command, result.receipt);
       const conflict = result.kind === 'conflict';
       setDraft(command.code, { ...draftsRef.current.byCode[command.code], pending: undefined, conflict });
       setStatus(conflict ? 'conflict' : 'invalid');
@@ -184,7 +189,7 @@ export function InventoryWorkspace({ initialProgress, scope }: { initialProgress
     try {
       const result = await request<ReceiptResponse>(scope, { action: 'receipt', operationId: command.operationId });
       if (attempt !== epoch.current) return;
-      if (result.kind === 'saved') confirm(result.receipt, result.progress);
+      if (result.kind === 'saved') confirm(command, result.receipt, result.progress);
       else setStatus('missing');
     } catch (failure) {
       if (attempt === epoch.current && !handleExpired(failure)) setStatus('unknown');
@@ -215,7 +220,7 @@ export function InventoryWorkspace({ initialProgress, scope }: { initialProgress
     <div className="task-width">
       <section className="card task-card">
         <h1 tabIndex={-1} ref={(node) => { focusTarget.current = node; }}>Demosessionen har upphört</h1>
-        <p className="muted">Gå till startsidan för att fortsätta.</p>
+        <p className="muted">{screen.uncertainSave && 'Det gick inte att bekräfta om räkningen sparades. '}Gå till startsidan för att fortsätta.</p>
         <form action="/demo/session" method="post">
           <input type="hidden" name="scope" value={scope} />
           <button type="submit" className="button primary" name="intent" value="end">Till demosessionens start<Icon name="arrow" /></button>

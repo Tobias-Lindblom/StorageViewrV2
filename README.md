@@ -33,9 +33,9 @@ Om PowerShell visar att `npm.ps1` inte kan köras, använd `npm.cmd run dev:demo
 
 Välj **Ändrad revision** för att prova en versionskonflikt. Bekräfta, kontrollera platsen igen när konflikten visas och granska de bevarade antalen innan du bekräftar på nytt. **Fördröjt svar** låter dig återvända till **Mitt arbete** och verifiera en annan plats medan föregående svar väntar.
 
-Flera väntande kvitton kan öppnas var för sig från **Mitt arbete**, även vid **20 av 20**. Efter omladdning eller byte av arbetsläge läses de från samma flik. Om kontrollen visar **Inget kvitto hittades** kan du kontrollera igen eller välja **Försök spara igen**. Omförsöket använder samma operations-id. Vid revisionskonflikt bevaras antalen så att du kan verifiera platsen på nytt och granska dem.
+Flera väntande kvitton kan öppnas var för sig från **Mitt arbete**, även vid **20 av 20**. Efter omladdning eller byte av arbetsläge läses de från samma flik. Ett kvitto måste matcha räkningens platskod och operations-id. Vid avvikelse visas **Okänt resultat** och räkningen ligger kvar för kvittokontroll. Om kontrollen visar **Inget kvitto hittades** kan du kontrollera igen eller välja **Försök spara igen**. Omförsöket använder samma operations-id. Vid revisionskonflikt bevaras antalen så att du kan verifiera platsen på nytt och granska dem.
 
-Om demosessionen har upphört rensas arbetsytans utkast och väntande kvitton i fliken. **Till demosessionens start** tar dig vidare till rollvalet. Om en ny demosession redan har öppnats i webbläsaren leder knappen till den sessionen. Servern avvisar omförsök från den gamla arbetsytan när webbläsaren har en ny session.
+Om demosessionen har upphört rensas arbetsytans utkast och väntande kvitton i fliken. Om ett sparresultat fortfarande är osäkert visar arbetsytan att räkningen inte gick att bekräfta. **Till demosessionens start** tar dig vidare till rollvalet. Om en ny demosession redan har öppnats i webbläsaren leder knappen till den sessionen. Servern avvisar omförsök från den gamla arbetsytan när webbläsaren har en ny session.
 
 Avsluta demosessionen i profilen för att rensa utkast och demodata och börja om på 12 av 20. När lokal lagring nekas kan utkast och väntande kvitton användas i den öppna arbetsytan och kan försvinna vid omladdning eller lägesbyte. Demokvitton och framsteg ligger i serverprocessens minne och försvinner vid omstart eller efter sex timmar. Temavalet sparas per testroll i webbläsaren.
 
@@ -54,6 +54,8 @@ npm.cmd run test:e2e
 Playwright provar det byggda projektet med och utan demoläge på port 3100 och 3101. CI installerar även de systembibliotek som Chromium behöver på Ubuntu. Den manuella provturen ovan går att köra i det lokala utvecklingsläget.
 
 Etapp 1B verifierades lokalt med Node.js 26.15.1 och npm 11.21.3. Ren installation, lint, typkontroll och produktionsbygge slutfördes. Alla 5 enhetstester och 21 webbläsartester godkändes. De 8 nya regressionstesterna kördes först mot den tidigare demon och återskapade felen. [Funktions- och testmatris](docs/PARITY.md#etapp-1b--verifierade-regressionstester)
+
+Efter kvittorättningen godkändes 5 enhetstester och 25 webbläsartester med samma versioner. De fyra kompletterande fallen avvisar fel platskod eller operations-id vid sparning och kvittokontroll och bekräftar därefter att rätt kvitto fortfarande går att hämta. [Testbevis för kvittovalidering](docs/PARITY.md#kompletterande-kvittovalidering)
 
 ## Skärmbilder
 
