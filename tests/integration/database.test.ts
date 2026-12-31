@@ -4,6 +4,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import mongoose, { Types } from 'mongoose';
+import type { UpdateQuery } from 'mongoose';
 import { DatabaseConfigurationError } from '../../src/infrastructure/database/config.ts';
 import { closeDatabase, connectDatabase, DatabaseError } from '../../src/infrastructure/database/connection.ts';
 import { getUserModel } from '../../src/modules/identity/user.ts';
@@ -44,7 +45,7 @@ after(async () => {
   await client.close();
 });
 
-async function fixture() {
+async function fixture(roleInCompanyB: MembershipRole = 'staff') {
   const connection = await connectDatabase();
   const User = getUserModel(connection);
   const { Organization, Membership } = getOrganizationModels(connection);
@@ -55,7 +56,7 @@ async function fixture() {
   const pairB = { userId: person._id, organizationId: b._id };
   await Membership.create([
     { ...pairA, active: true, role: 'admin' },
-    { ...pairB, active: true, role: 'staff' },
+    { ...pairB, active: true, role: roleInCompanyB },
   ]);
   const actor = { userId: person._id.toHexString() };
   return { User, Organization, Membership, person, a, b, c, pairA, pairB, actor };
@@ -103,13 +104,47 @@ test('inaktivering och borttagning gäller enbart berört företag och består i
 });
 
 test('nästa uppslag läser en ändrad roll från samma anslutning', async () => {
-  const { Membership, actor, a, pairA } = await fixture();
+  const { Membership, actor, a, pairA, pairB } = await fixture('admin');
   const connection = await connectDatabase();
+  const otherMembership = await Membership.findOne(pairB).lean().orFail().exec();
   assert.equal((await lookupActiveMembership(actor, a.id))?.role, 'admin');
-  await Membership.updateOne(pairA, { role: 'staff' }, { runValidators: true });
+  await Membership.updateOne(pairA, { role: 'staff' });
   assert.equal((await lookupActiveMembership(actor, a.id))?.role, 'staff');
+  assert.deepEqual(await Membership.findOne(pairB).lean().exec(), otherMembership);
   assert.equal(await connectDatabase(), connection);
 });
+
+test('ogiltig roll vid uppdatering ska avvisas och tidigare roll bevaras', async () => {
+  const { Membership, actor, a, pairA } = await fixture();
+  const invalid = 'owner' as MembershipRole;
+  await assert.rejects(Membership.updateOne(pairA, { $set: { role: invalid } }).exec(), { name: 'ValidationError' });
+  assert.equal((await lookupActiveMembership(actor, a.id))?.role, 'admin');
+});
+
+test('en uppdatering ska inte kunna radera obligatorisk medlemsstatus', async () => {
+  const { Membership, actor, a, pairA } = await fixture();
+  await assert.rejects(Membership.updateOne(pairA, { $unset: { active: 1 } }).exec(), { name: 'ValidationError' });
+  assert.equal((await lookupActiveMembership(actor, a.id))?.role, 'admin');
+});
+
+for (const method of ['findOneAndUpdate', 'updateMany'] as const) {
+  test(`${method} avvisar ogiltiga ändringar och sparar en giltig roll för rätt företag`, async () => {
+    const { Membership, actor, a, pairA, pairB } = await fixture('admin');
+    const updateMembership = (update: UpdateQuery<{ role: MembershipRole; active: boolean }>) => {
+      if (method === 'findOneAndUpdate') return Membership.findOneAndUpdate(pairA, update).exec();
+      return Membership.updateMany(pairA, update).exec();
+    };
+    const otherMembership = await Membership.findOne(pairB).lean().orFail().exec();
+    const invalid = 'owner' as MembershipRole;
+    await assert.rejects(updateMembership({ $set: { role: invalid } }), { name: 'ValidationError' });
+    await assert.rejects(updateMembership({ $unset: { active: 1 } }), { name: 'ValidationError' });
+    assert.equal((await lookupActiveMembership(actor, a.id))?.role, 'admin');
+
+    await updateMembership({ $set: { role: 'staff' } });
+    assert.equal((await lookupActiveMembership(actor, a.id))?.role, 'staff');
+    assert.deepEqual(await Membership.findOne(pairB).lean().exec(), otherMembership);
+  });
+}
 
 test('inaktiv eller borttagen användare och organisation nekas trots kvarvarande medlemskap', async () => {
   const { User, Organization, Membership, person, actor, a, b, pairA, pairB } = await fixture();

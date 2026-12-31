@@ -98,3 +98,15 @@ Sessionsproven använder riktiga Auth.js-sessioner med fiktiva konton. Flytteste
 ID01 och ID02 är fortsatt öppna för produktionsappen. Sessions- och lageråtkomst återstår. De 7 fallen i 2A-experimentet hör till den tidigare separata körningen. De tre öppna fallen för flytt och kvitton finns i [arkitekturen](ARCHITECTURE.md#dataflöde-efter-första-leveransen).
 
 CI-konfigurationen har ett separat `database`-jobb. Den versionslåsta Ubuntu 24.04-artefakten för MongoDB 9.0.9 hämtades och dess SHA-256 verifierades lokalt. Jobbet har ingen genomförd GitHub Actions-körning i 2B. Körningen för utgångspunkten `c9553f7` hade status **misslyckad**, utan körda steg redovisade för `verify`. [Tidigare GitHub Actions-körning](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52821078397)
+
+### Uppföljning av medlemsuppdateringar
+
+2026-12-31 · ID01 och ID02 på lokal MongoDB Community 9.0.9 med Mongoose 9.14.2. Före rättningen på `4ba02ff` passerade de 14 befintliga databastesterna. Fyra nya fall föll med uteblivet `ValidationError`. De två `updateOne`-fallen reproducerade accepterad roll `owner` och borttagning av `active`. Fallen för `findOneAndUpdate` och `updateMany` reproducerade accepterad roll `owner`. [Databastester](../tests/integration/database.test.ts)
+
+Medlemsmodellen aktiverar nu `runValidators` för vanliga frågeuppdateringar med `updateOne`, `updateMany` och `findOneAndUpdate`. Testerna prövar `$set` av roll och `$unset` av obligatorisk status för alla tre metoder. Vid avvisad skrivning ligger rollen `admin` kvar. En giltig ändring från `admin` till `staff` syns vid nästa uppslag och hela medlemsraden i det andra företaget bevaras. Uppslaget nekar fortsatt ogiltigt lagrade medlemsuppgifter och signalerar databasfel separat.
+
+Efter rättningen godkändes `npm.cmd ci`, `npm.cmd run lint`, `npm.cmd run typecheck` och `npm.cmd run build` lokalt på Windows med Node.js 26.15.1 och npm 11.21.3. `npm.cmd test` gav 5 av 5, `npm.cmd run test:e2e` gav 25 av 25 och `npm.cmd run test:db` gav 18 av 18, inklusive alla 14 befintliga och de fyra nya databastesterna. Bygge och webbläsartester kördes utan databasvariabler eller körande MongoDB. Databastesterna använde fiktiva medlemskap, och den tillfälliga replikan städades bort efter körningen.
+
+Mongoose validerar uppdaterade fält för de operatorer den stöder. Testbeviset gäller de tre angivna metoderna och de prövade operatorerna. Direkta MongoDB-skrivningar går förbi modellvalideringen. `bulkWrite`, uppdateringspipelines och avstängd frågemiddleware kräver separat verifiering om de används för medlemskap. [Mongoose om validering vid uppdatering](https://mongoosejs.com/docs/validation#update-validators)
+
+GitHub Actions rapporterade misslyckad körning för `4ba02ff`, med felstatus och utan redovisade steg i både `verify` och `database`. Orsaken kunde inte verifieras från jobbstegen. Den lokala rättningen har ännu ingen egen GitHub Actions-körning. [GitHub Actions-körning 52829807967](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52829807967)

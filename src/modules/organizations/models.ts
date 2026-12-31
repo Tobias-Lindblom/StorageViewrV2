@@ -21,6 +21,10 @@ const membershipSchema = new Schema<Membership>({
   role: { type: String, enum: roles, required: true },
 }, { collection: 'memberships', strict: 'throw' });
 
+membershipSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate'], { query: true, document: false }, function () {
+  this.setOptions({ runValidators: true });
+});
+
 export const membershipIndex = {
   keys: { organizationId: 1, userId: 1 },
   options: { name: 'unique_organization_user', unique: true },
