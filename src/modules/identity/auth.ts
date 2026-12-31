@@ -62,17 +62,29 @@ export function createAuthOptions(providers: NextAuthOptions['providers']): Next
   };
 }
 
-// Let Auth.js validate the request and manage cookies. Report failed revocation before forwarding cookie changes.
+// Let Auth.js manage cookies, but withhold its response when a session operation is unavailable.
 export async function handleAuthRequest(
   request: NextRequest,
   context: { params: Promise<{ nextauth: string[] }> },
   options: NextAuthOptions,
 ): Promise<Response> {
   const failure = () => Response.json({ error: 'SESSION_UNAVAILABLE' }, { status: 503, headers: privateNoStore });
-  let revocationFailed = false;
+  let sessionUnavailable = false;
   try {
     const response: Response = await NextAuth(request, context, {
       ...options,
+      callbacks: {
+        ...options.callbacks,
+        async session(args) {
+          try {
+            return await (options.callbacks?.session?.(args) ?? args.session);
+          } catch (error) {
+            // Auth.js catches session callback errors and prepares a cookie deletion.
+            if (isAuthUnavailable(error)) sessionUnavailable = true;
+            throw error;
+          }
+        },
+      },
       events: {
         ...options.events,
         async signOut({ token }) {
@@ -80,12 +92,12 @@ export async function handleAuthRequest(
           try {
             await revokeSession(token);
           } catch {
-            revocationFailed = true;
+            sessionUnavailable = true;
           }
         },
       },
     });
-    if (revocationFailed) return failure();
+    if (sessionUnavailable) return failure();
     response.headers.set('Cache-Control', privateNoStore['Cache-Control']);
     return response;
   } catch (error) {

@@ -4,7 +4,6 @@ import { cp, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -127,25 +126,15 @@ try {
     await buildAuthApp(authProject, { ...childEnv, NEXT_TELEMETRY_DISABLED: '1' });
   }
 
-  const args = ['--conditions=react-server', '--test', '--test-timeout=20000'];
-  if (auth) args.push('--test-isolation=none', '--test-reporter=tap');
-  args.push(auth ? 'tests/integration/auth.test.ts' : 'tests/integration/database.test.ts');
+  const testFile = auth ? 'tests/integration/auth.test.ts' : 'tests/integration/database.test.ts';
+  const args = ['--conditions=react-server', 'scripts/run-integration-suite.mjs', testFile];
   const test = spawn(process.execPath, args, {
     cwd: root,
     env,
-    stdio: auth ? ['ignore', 'pipe', 'inherit'] : 'inherit',
+    stdio: 'inherit',
     windowsHide: true,
   });
-  let passedTests = 0;
-  if (test.stdout) {
-    createInterface({ input: test.stdout }).on('line', (line) => {
-      const count = /^# pass (\d+)$/u.exec(line);
-      if (count) passedTests = Number(count[1]);
-      console.log(line);
-    });
-  }
   const [code] = await once(test, 'close');
-  if (auth && code === 0 && passedTests === 0) throw new Error('Inga sessionstester kördes med godkänt resultat.');
   process.exitCode = code ?? 1;
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Databastesterna kunde inte starta.');

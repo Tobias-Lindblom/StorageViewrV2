@@ -128,3 +128,24 @@ GitHub Actions rapporterade misslyckad körning för `4ba02ff`, med felstatus oc
 Lokal slutkontroll på Windows med Node.js 26.15.1 och npm 11.21.3. `npm.cmd ci`, `npm.cmd run lint`, `npm.cmd run typecheck` och `npm.cmd run build` godkändes. `npm.cmd test` gav 5 av 5 och `npm.cmd run test:e2e` gav 25 av 25. Huvudbygget och webbläsarproven kördes utan MongoDB-process, databasvariabler eller Auth.js-hemligheter. Playwright verifierade att Auth.js-providern och provrutten gav 404 i huvudbygget. `npm.cmd run test:db` gav 18 av 18 och `npm.cmd run test:auth` gav 13 av 13. Replikorna och den tillfälliga auth-byggkatalogen togs bort efter testen.
 
 `database` kör `test:auth` efter databastesterna med samma versionslåsta MongoDB-binär. CI för `6c2e56c` rapporterade felstatus för både `verify` och `database` utan redovisade steg. Ändringarna i 2C har ingen genomförd GitHub Actions-körning. [GitHub Actions-körning 52955226323](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52955226323)
+
+### Slutkontroll av etapp 2C
+
+2026-12-31 · ID01, utgångspunkt `fb32fa3`. Två nya regressionstester i `tests/integration/auth.test.ts` använder samma isolerade Next.js-app och tillfälliga MongoDB Community 9.0.9-replika. Ett tillfälligt `find`-fel injiceras för GET respektive POST på `/api/auth/session`.
+
+Före rättningen gav båda anropen HTTP 200 med tom kropp och cookierensning. Samma klient fick därefter 401, medan den bevarade cookiekopian gav 200 och registerposten fortfarande var aktiv. Efter rättningen gav båda anropen HTTP 503 med endast `SESSION_UNAVAILABLE`, `Cache-Control: private, no-store` och inget `Set-Cookie`. Samma klient fick 200 vid omförsök och den andra klientens sessionsanrop gav 200. Registerposten fortsatte att vara aktiv. Antalet registerposter och den absoluta sluttiden bevarades. [Regressionstester](../tests/integration/auth.test.ts)
+
+Båda integrationstestkommandona använder Nodes strukturerade testhändelser. Godkänt resultat kräver ett kört och godkänt registrerat fall samt en godkänd körning. Filnivåns automatiska resultat, överhoppade fall och TODO-fall räknas inte. [Node.js om händelser från testköraren](https://r2.nodejs.org/download/release/v26.15.1/docs/api/test.html#class-testsstream)
+
+| Provfil i separat tillfällig projektkopia | `npm.cmd run test:db` | `npm.cmd run test:auth` |
+|---|---|---|
+| Enbart en kommentar | Slutkod 0 före rättningen, därefter 1 med diagnos om uteblivet godkänt fall | Slutkod 0 före rättningen, därefter 1 med samma diagnos |
+| Enbart ett överhoppat fall | Slutkod 1 med diagnos om uteblivet godkänt fall | Slutkod 1 med samma diagnos |
+| Ett godkänt och ett avsiktligt felande fall | Slutkod 1, det avsiktliga felet rapporterades | Slutkod 1, det avsiktliga felet rapporterades |
+| Ett registrerat och godkänt fall mot primärnoden | Slutkod 0 | Slutkod 0 |
+
+De ordinarie testfilerna användes som vanligt i huvudprojektet. Provfilerna skrevs i kopian, och kontrollen verifierade städning av replikan och den tillfälliga Auth.js-byggkatalogen efter varje prov.
+
+Lokal slutkontroll med Node.js 26.15.1, npm 11.21.3 och Auth.js 4.24.15. `npm.cmd ci`, `npm.cmd run lint`, `npm.cmd run typecheck` och `npm.cmd run build` godkändes. `npm.cmd test` gav 5 av 5, `npm.cmd run test:e2e` gav 25 av 25, `npm.cmd run test:db` gav 18 av 18 och `npm.cmd run test:auth` gav 15 av 15. Huvudbygget och webbläsarproven kördes utan Auth.js-hemligheter eller databasinställningar.
+
+GitHub Actions visade felstatus för både `verify` och `database` för `fb32fa3`, utan redovisade jobbsteg. Uppföljningen är verifierad lokalt. Det finns ännu ingen GitHub Actions-körning för ändringarna. [GitHub Actions-körning 52958880808](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52958880808)

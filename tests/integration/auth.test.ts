@@ -116,12 +116,12 @@ async function getGrant(userId: Types.ObjectId) {
   return grant;
 }
 
-async function withMongoFailure(command: 'find' | 'insert' | 'update', check: () => Promise<void>) {
+async function withMongoFailure<T>(command: 'find' | 'insert' | 'update', check: () => Promise<T>): Promise<T> {
   const admin = mongo.db('admin');
   await admin.command({ configureFailPoint: 'failCommand', mode: { times: 1 },
     data: { appName: authAppName, failCommands: [command], errorCode: 2 } });
   try {
-    await check();
+    return await check();
   } finally {
     await admin.command({ configureFailPoint: 'failCommand', mode: 'off' });
   }
@@ -376,6 +376,46 @@ test('injicerat databasfel vid läsning, utfärdande och utloggning ger kontroll
   const { client: fresh } = await signIn(actor);
   await assertCompany(fresh, actor.a, 'admin');
 });
+
+for (const method of ['GET', 'POST'] as const) {
+  test(`${method} /api/auth/session ska tåla ett tillfälligt läsfel i MongoDB`, async (t) => {
+    const actor = await fixture();
+    const otherActor = await fixture();
+    const { client } = await signIn(actor);
+    const { client: other } = await signIn(otherActor);
+    const original = new AuthClient(app.origin, client.cookies);
+    const grant = await getGrant(actor.userId);
+    const otherGrant = await getGrant(otherActor.userId);
+    const requestSession = (target: AuthClient) => method === 'POST'
+      ? target.updateSession({})
+      : target.send('/api/auth/session');
+
+    const failed = await withMongoFailure('find', async () => {
+      const response = await requestSession(client);
+      await assertResponse(await requestSession(other), 200, { expires: otherGrant.expiresAt.toISOString() });
+      return response;
+    });
+    const body = await failed.json();
+    const retry = await client.company(actor.a.toHexString());
+    const preserved = await original.company(actor.a.toHexString());
+    const saved = await getGrant(actor.userId);
+    t.diagnostic(`Svar ${failed.status}, cookieförändringar ${failed.headers.getSetCookie().length}, ` +
+      `tomt svar ${Object.keys(body).length === 0}, samma klient ${retry.status}, ` +
+      `bevarad cookie ${preserved.status}, aktiv registerpost ${saved.revokedAt === null}.`);
+
+    assert.equal(failed.status, 503);
+    assert.equal(failed.headers.get('cache-control'), 'private, no-store');
+    assert.ok(isDeepStrictEqual(body, { error: 'SESSION_UNAVAILABLE' }), 'Svaret ska enbart innehålla felkoden.');
+    assert.equal(failed.headers.getSetCookie().length, 0);
+    assert.equal(client.hasSession, true);
+    assert.equal(retry.status, 200);
+    assert.equal(preserved.status, 200);
+    assert.equal(saved.revokedAt, null);
+    assert.equal(saved.expiresAt.getTime(), grant.expiresAt.getTime());
+    assert.equal(await grants.countDocuments({ userId: actor.userId }), 1);
+    await assertResponse(await requestSession(client), 200, { expires: grant.expiresAt.toISOString() });
+  });
+}
 
 test('riktig demoadministratörscookie ger ensam ingen åtkomst och ändrar inte rollen med båda cookies', async () => {
   const actor = await fixture();
