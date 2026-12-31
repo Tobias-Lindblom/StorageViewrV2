@@ -1,7 +1,23 @@
+import type { Collection } from 'mongoose';
 import { readDatabaseConfig, DatabaseConfigurationError } from '../src/infrastructure/database/config.ts';
 import { connectDatabase, closeDatabase, DatabaseError } from '../src/infrastructure/database/connection.ts';
 import { getUserModel } from '../src/modules/identity/user.ts';
+import { getSessionGrantModel, sessionGrantIndexes } from '../src/modules/identity/session-grant.ts';
 import { getOrganizationModels, membershipIndex } from '../src/modules/organizations/models.ts';
+
+async function ensureIndex(
+  collection: Collection,
+  keys: Record<string, 1>,
+  options: { name: string; unique?: boolean; expireAfterSeconds?: number },
+) {
+  await collection.createIndex(keys, options);
+  const index = (await collection.indexes()).find(({ name }) => name === options.name);
+  if (!index || (index.unique === true) !== (options.unique === true) || index.sparse || index.partialFilterExpression ||
+      index.expireAfterSeconds !== options.expireAfterSeconds ||
+      JSON.stringify(Object.entries(index.key)) !== JSON.stringify(Object.entries(keys))) {
+    throw new Error('incompatible-index');
+  }
+}
 
 async function main() {
   const [flag, target, ...rest] = process.argv.slice(2);
@@ -16,25 +32,21 @@ async function main() {
 
   const connection = await connectDatabase();
   const User = getUserModel(connection);
+  const SessionGrant = getSessionGrantModel(connection);
   const { Organization, Membership } = getOrganizationModels(connection);
-  const { keys, options } = membershipIndex;
   try {
-    await Membership.collection.createIndex(keys, options);
-    const index = (await Membership.collection.indexes()).find(({ name }) => name === options.name);
-    if (!index || index.unique !== true || index.sparse || index.partialFilterExpression ||
-        JSON.stringify(Object.entries(index.key)) !== JSON.stringify(Object.entries(keys))) {
-      throw new Error('incompatible-index');
-    }
+    await ensureIndex(Membership.collection, membershipIndex.keys, membershipIndex.options);
+    for (const { keys, options } of sessionGrantIndexes) await ensureIndex(SessionGrant.collection, keys, options);
     await User.createCollection();
     await Organization.createCollection();
-    console.log('Samlingar och det unika medlemsindexet är verifierade.');
+    console.log('Samlingar och det unika medlemsindexet är verifierade. Sessionsindexen är verifierade.');
   } catch (error) {
     const code = error instanceof Error && 'code' in error ? error.code : undefined;
     if (code === 11000) {
-      throw new DatabaseError('Befintliga dubbletter hindrar medlemsindexet. Granska dubbletterna innan du kör kommandot igen.');
+      throw new DatabaseError('Befintliga dubbletter hindrar medlemsindexet eller sessionsindexen. Granska dubbletterna innan du kör kommandot igen.');
     }
     if (code === 85 || code === 86 || (error instanceof Error && error.message === 'incompatible-index')) {
-      throw new DatabaseError('En oförenlig indexdefinition hindrar medlemsindexet. Granska befintliga index innan du kör kommandot igen.');
+      throw new DatabaseError('En oförenlig indexdefinition hindrar medlemsindexet eller sessionsindexen. Granska befintliga index innan du kör kommandot igen.');
     }
     throw new DatabaseError('Det gick inte att skapa eller verifiera databasens index. Kontrollera databasens behörigheter och tillgänglighet.');
   }

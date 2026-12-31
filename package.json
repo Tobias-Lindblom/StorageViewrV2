@@ -16,11 +16,13 @@
     "test": "node --test tests/unit/*.test.ts",
     "test:e2e": "playwright test",
     "test:db": "node scripts/run-db-tests.mjs",
+    "test:auth": "node scripts/run-db-tests.mjs auth",
     "db:indexes": "node --conditions=react-server scripts/db-indexes.ts"
   },
   "dependencies": {
     "mongoose": "9.14.2",
     "next": "16.5.3",
+    "next-auth": "4.24.15",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1"

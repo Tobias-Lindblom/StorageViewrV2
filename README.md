@@ -82,9 +82,28 @@ $env:MONGODB_DB = 'storageviewr_2b_example'
 npm.cmd run db:indexes -- --database storageviewr_2b_example
 ```
 
-Kommandot skapar saknade samlingar och verifierar medlemsindexet. En upprepad körning bevarar poster och andra index. Om dubbletter eller en oförenlig indexdefinition blockerar steget ger kommandot felkod. Granska den valda testdatabasens poster och index innan du försöker igen. Ingen automatisk rensning görs.
+Kommandot skapar saknade samlingar och verifierar medlemsindexet och sessionsindexen. En upprepad körning bevarar poster och andra index. Om dubbletter eller en oförenlig indexdefinition blockerar steget ger kommandot felkod. Granska den valda testdatabasens poster och index innan du försöker igen. Ingen automatisk rensning görs.
 
 CI-jobbet `database` är separat från de befintliga kontrollerna. Det hämtar en versionslåst MongoDB-binär för Ubuntu 24.04, verifierar dess SHA-256 och startar samma testkörning utan tjänstekonton eller hemligheter. Lokalt utfall och status för GitHub Actions redovisas i [funktions- och testmatrisen](docs/PARITY.md#etapp-2b--databasgrund-i-huvudprojektet).
+
+## Serverns sessionskedja i etapp 2C
+
+Kör från projektroten med MongoDB Community 9.0.9. Testköraren bygger en separat Next.js-app, startar sin egen MongoDB-replika och skapar tillfälliga uppgifter och ett TLS-certifikat. Den riktiga Auth.js-konfigurationen och medlemskontrollen importeras från `src/modules`. Testprovidern, testkontona och den skyddade provrutten finns under `tests/fixtures/auth-app` och kopieras till en egen byggkatalog. Huvudappens vanliga bygge saknar dessa rutter och en monterad Auth.js-provider.
+
+```powershell
+npm.cmd ci
+$env:MONGOD_BIN = 'C:\sökväg\till\mongod.exe'
+npm.cmd run test:db
+npm.cmd run test:auth
+```
+
+Läs diagnostiken under **provtur via HTTP**. Den visar två klienter som får administrativ åtkomst i A, medlemsåtkomst i B och nekas i C. Efter nedgradering i A stoppas administration på båda klienterna. Första klientens gamla cookie nekas efter utloggning. Andra klienten fungerar vidare tills alla användarens sessioner återkallas. En ny inloggning får de aktuella rollerna.
+
+`test:auth` behöver ingen förbyggd huvudapp eller extern hemlighet. OpenSSL skapar ett kortlivat lokalt certifikat för HTTPS-provet. På Windows försöker köraren även med OpenSSL från Git för Windows. Vid startfel, kontrollera `mongod --version` och tillgången till `openssl`. Om flera testprocesser körs samtidigt använder varje körning egna portar och kataloger.
+
+Serverkod som senare monterar riktig autentisering behöver `NEXTAUTH_SECRET` och en betrodd `NEXTAUTH_URL`. `http://127.0.0.1:3000` är ett exempel för lokal utveckling. Övriga värdar kräver HTTPS. Ange hemligheten via miljön. Sessionsproven skapar sina egna värden och är oberoende av terminalens databas- och Auth.js-inställningar.
+
+Om en utloggning svarar med HTTP 503 gick serverns återkallelse inte att bekräfta. Cookien behålls så att samma klient kan försöka igen. Sessionsregistret uppdateras innan Auth.js svar om lyckad utloggning lämnas vidare. [Testbevis och verifieringsgränser](docs/PARITY.md#etapp-2c--serverns-sessionskedja)
 
 ## Skärmbilder
 

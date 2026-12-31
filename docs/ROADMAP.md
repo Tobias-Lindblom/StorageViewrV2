@@ -32,7 +32,9 @@ Det första beviset på att vi bygger rätt produkt är att en person kan gå fr
 
 **Etapp 2 · Identitet och företagsgränser.** MongoDB, Mongoose, Auth.js och Vercel är valda. Etapp 2A dokumenterar beslutet och prövar företagsgränser, sessionsåterkallelse, transaktioner och kvitton i en isolerad miljö. Etapp 2B etablerar databasgrunden i huvudprojektet för användare, företag, medlemskap och index. Aktuellt medlemskap har verifierats på en lokal MongoDB-replika. [Teknikbeslut](decisions/0001-databas-identitet-drift.md) · [Testbevis för 2B](PARITY.md#etapp-2b--databasgrund-i-huvudprojektet)
 
-**Föreslagen avgränsning för etapp 2C.** Koppla en verifierad serveridentitet från Auth.js till 2B:s uppslag och prova sessioners utgång och återkallelse. Behåll demon separat. Planera inbjudan, inloggningsgränssnitt, migrering och driftstart som egna uppdrag. [Nästa uppdrag](../FORTSATTNING.md)
+**Etapp 2C · Serverns sessionskedja.** En verifierad Auth.js-cookie kopplas till internt konto, beständig session och aktuellt medlemskap. Den lokala testappen provar sessioners utgång, återkallelse och åtkomst per företag. [Testbevis för 2C](PARITY.md#etapp-2c--serverns-sessionskedja)
+
+**Föreslagen avgränsning för etapp 2D.** Utvärdera inloggningsmetoden för befintligt internt konto och avgränsa en verifierad koppling till 2C:s sessionsgräns. Planera inloggningsgränssnitt, inbjudningar, migrering och driftstart som egna uppdrag. [Nästa uppdrag](../FORTSATTNING.md)
 
 **Godkännande 2.** Två företag får ha samma platskod. En användare får aldrig se det andra företagets data. Kontrollera direktanrop, rollbyte, företagsbyte och återkallad session. Bekräfta att känsliga fält aldrig skickas till personal.
 

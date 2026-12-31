@@ -43,3 +43,4 @@ jobs:
           "$mongo_dir/bin/mongod" --version
           printf 'MONGOD_BIN=%s\n' "$mongo_dir/bin/mongod" >> "$GITHUB_ENV"
       - run: npm run test:db
+      - run: npm run test:auth

@@ -1,8 +1,8 @@
-# Nästa körning i Codex · förslag för etapp 2C
+# Nästa körning i Codex · förslag för etapp 2D
 
-Använd efter granskad etapp 2B. Huvudprojektets databasgrund kan slå upp aktuellt medlemskap för en betrodd aktör. Auth.js är valt för framtida autentisering. [Teknikbeslut](docs/decisions/0001-databas-identitet-drift.md) · [Testbevis för 2B](docs/PARITY.md#etapp-2b--databasgrund-i-huvudprojektet)
+Använd efter granskad etapp 2C. Huvudprojektet kan knyta en verifierad Auth.js-session till aktuellt medlemskap via MongoDB. [Teknikbeslut](docs/decisions/0001-databas-identitet-drift.md) · [Testbevis för 2C](docs/PARITY.md#etapp-2c--serverns-sessionskedja)
 
-> Läs AGENTS.md, docs/ARCHITECTURE.md, docs/ROADMAP.md, docs/PARITY.md och gällande teknikbeslut. Avgränsa arbetet till serverns sessionsgräns. Använd tester med lokala fiktiva konton för att koppla ett verifierat Auth.js-anrop till användarens interna id och det aktuella företagsmedlemskapet. Prova saknad, utgången och återkallad session samt förlorat medlemskap efter verifierad session. Verifiera att democookie och klientens roll aldrig ger åtkomst. Bevara demon och använd 2B:s lokala databastester. Ta fram separata uppdrag för inloggningsgränssnitt, inbjudan, kontomigrering och driftstart.
+> Läs AGENTS.md, docs/ARCHITECTURE.md, docs/ROADMAP.md, docs/PARITY.md och gällande teknikbeslut. Ta fram ett underlag för ordinarie inloggningsmetod och hur verifierad identitet kopplas till ett befintligt konto. Efter metodbeslut, prova den avgränsade serverkopplingen lokalt med fiktiva konton. Visa att okänt eller inaktivt konto nekas och att sessionsgenerationen fångas vid verifiering. Planera inloggningsgränssnitt, inbjudningar, kontomigrering och driftstart i separata uppdrag.
 
 ## Mall för senare uppdrag
 

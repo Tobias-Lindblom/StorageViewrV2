@@ -237,7 +237,7 @@ test('indexkommandot skapar samlingar och verifierar unikt index i rätt fältor
   const first = await runIndexes(name);
   assert.match(first.stdout, /medlemsindexet är verifierade/);
   const names = (await db.listCollections({}, { nameOnly: true }).toArray()).map(({ name }) => name).sort();
-  assert.deepEqual(names, ['memberships', 'organizations', 'users']);
+  assert.deepEqual(names, ['memberships', 'organizations', 'session_grants', 'users']);
   const memberships = db.collection('memberships');
   const found = (await memberships.indexes()).find(({ name }) => name === membershipIndex.options.name);
   assert.deepEqual(Object.entries(found?.key ?? {}), [['organizationId', 1], ['userId', 1]]);
