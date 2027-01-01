@@ -208,6 +208,7 @@ test('byggd app kräver uttryckligt demoläge', async ({ request }) => {
   expect((await request.post(`${origin}/demo/session`, { form: { role: 'admin' } })).status()).toBe(404);
   expect((await request.get(`${origin}/api/auth/providers`)).status()).toBe(404);
   expect((await request.post(`${origin}/api/auth/callback/local-fixture`)).status()).toBe(404);
+  expect((await request.post(`${origin}/api/auth/callback/existing-account`)).status()).toBe(404);
   expect((await request.get(`${origin}/api/company`)).status()).toBe(404);
 });
 

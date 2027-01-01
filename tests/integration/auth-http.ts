@@ -128,6 +128,14 @@ export class AuthClient {
     return this.send('/api/auth/callback/local-fixture', { method: 'POST', body });
   }
 
+  async loginWithPassword(fields: Record<string, unknown>, csrf: 'valid' | 'invalid' | 'missing' = 'valid') {
+    const csrfToken = csrf === 'valid' ? await this.csrf() : csrf === 'invalid' ? 'invalid' : undefined;
+    return this.send('/api/auth/callback/existing-account', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...fields, json: 'true', callbackUrl: this.origin, csrfToken }),
+    });
+  }
+
   async logout(includeCsrf = true) {
     const body = new URLSearchParams({ json: 'true', callbackUrl: this.origin });
     if (includeCsrf) body.set('csrfToken', await this.csrf());

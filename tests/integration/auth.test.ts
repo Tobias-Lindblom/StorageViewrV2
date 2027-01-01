@@ -6,7 +6,10 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import mongoose, { Types } from 'mongoose';
+import { decode } from 'next-auth/jwt';
 import { closeDatabase, connectDatabase } from '../../src/infrastructure/database/connection.ts';
+import { verifyExistingCredentials } from '../../src/modules/identity/credentials.ts';
+import { hashLoginPassword, verifyLoginPassword } from '../../src/modules/identity/password.ts';
 import { getSessionGrantModel } from '../../src/modules/identity/session-grant.ts';
 import { revokeAllSessions } from '../../src/modules/identity/sessions.ts';
 import { getUserModel } from '../../src/modules/identity/user.ts';
@@ -25,11 +28,12 @@ const secret = randomBytes(32).toString('base64url');
 const config = { project, uri, database, secret };
 const mongo = new mongoose.mongo.MongoClient(uri);
 const db = mongo.db(database);
-const users = db.collection<{ _id: Types.ObjectId; active: unknown; sessionVersion?: unknown }>('users');
+const users = db.collection<{ _id: Types.ObjectId; active: unknown; sessionVersion?: unknown; signIn?: unknown }>('users');
 const memberships = db.collection('memberships');
 const organizations = db.collection('organizations');
 const grants = db.collection('session_grants');
 const latches = db.collection<{ _id: Types.ObjectId; state: string }>('auth_test_latches');
+const credentialLatches = db.collection('auth_test_credential_latches');
 const privateLogValues = new Set([secret]);
 let app: Awaited<ReturnType<typeof startApp>>;
 
@@ -43,15 +47,19 @@ after(async () => {
   try {
     if (app) {
       await app.stop();
-      const log = app.logs();
-      assert.ok(!Array.from(privateLogValues).some((value) => log.includes(value)), 'Appserverns logg innehåller privata uppgifter.');
-      assert.ok(!/sessionDigest|sessionVersion|passwordDigest|next-auth\.session-token=/u.test(log), 'Appserverns logg innehåller interna uppgifter.');
+      assertPrivateLogs(app.logs());
     }
   } finally {
     await closeDatabase();
     await mongo.close();
   }
 });
+
+function assertPrivateLogs(log: string) {
+  assert.ok(!Array.from(privateLogValues).some((value) => log.includes(value)), 'Appserverns logg innehåller privata uppgifter.');
+  assert.ok(!/sessionDigest|sessionVersion|passwordDigest|passwordHash|next-auth\.session-token=/u.test(log),
+    'Appserverns logg innehåller interna uppgifter.');
+}
 
 async function createActor(active = true, legacy = false) {
   const userId = new Types.ObjectId();
@@ -66,16 +74,19 @@ async function createActor(active = true, legacy = false) {
 
 async function fixture(options: { legacy?: boolean } = {}) {
   const actor = await createActor(true, options.legacy);
+  return { ...actor, ...await assignCompanies(actor.userId) };
+}
+
+async function assignCompanies(userId: Types.ObjectId) {
   const a = new Types.ObjectId();
   const b = new Types.ObjectId();
   const c = new Types.ObjectId();
-  const userId = actor.userId;
   await organizations.insertMany([a, b, c].map((_id, index) => ({ _id, name: `Företag ${index + 1}`, active: true })));
   await memberships.insertMany([
     { userId, organizationId: a, role: 'admin', active: true },
     { userId, organizationId: b, role: 'staff', active: true },
   ]);
-  return { ...actor, a, b, c };
+  return { a, b, c };
 }
 
 async function assertResponse(response: Response, status: number, body: Record<string, unknown>) {
@@ -491,4 +502,290 @@ test('loopback över TLS utfärdar Secure-cookie och servern verifierar den vid 
   } finally {
     await tlsApp.stop();
   }
+});
+
+function fictitiousEmail() {
+  const email = `lager.${randomBytes(8).toString('hex')}+prov@example.test`;
+  privateLogValues.add(email);
+  return email;
+}
+
+async function passwordFixture({ active = true, legacy = false } = {}) {
+  const userId = new Types.ObjectId();
+  const email = fictitiousEmail();
+  const password = ` ${randomBytes(24).toString('base64url')} å `;
+  const hash = await hashLoginPassword(password);
+  privateLogValues.add(password);
+  privateLogValues.add(password.trim());
+  privateLogValues.add(hash);
+  await getUserModel(await connectDatabase()).create({ _id: userId, active, sessionVersion: 4,
+    signIn: { email, emailVerifiedAt: new Date(), passwordHash: hash } });
+  if (legacy) await users.updateOne({ _id: userId }, { $unset: { sessionVersion: '' } });
+  return { userId, hash, credentials: { email, password }, ...await assignCompanies(userId) };
+}
+
+async function assertPasswordLogin(response: Response, client: AuthClient) {
+  await assertResponse(response, 200, { url: client.origin });
+  assertSessionCookie(response, client.origin.startsWith('https:'));
+  const sessionCookie = Array.from(client.cookies).find(([name]) => name.endsWith('next-auth.session-token'))?.[1];
+  assert.ok(sessionCookie, 'Sessionscookien saknas i klienten.');
+  privateLogValues.add(sessionCookie);
+  const token = await decode({ token: sessionCookie, secret });
+  assert.ok(typeof token?.sessionId === 'string', 'Sessionstoken saknar id.');
+  privateLogValues.add(token.sessionId);
+  return token;
+}
+
+async function assertCredentialsDenied(response: Response, client: AuthClient) {
+  const url = new URL('/api/auth/error', client.origin);
+  url.searchParams.set('error', 'CredentialsSignin');
+  url.searchParams.set('provider', 'existing-account');
+  await assertResponse(response, 401, { url: url.href });
+  assert.equal(response.headers.getSetCookie().some((cookie) => /next-auth\.session-token=/u.test(cookie)), false);
+  assert.equal(client.hasSession, false);
+}
+
+test('Credentials binder normaliserad adress och exakt lösenord till ett befintligt konto med aktuella företagsroller', async () => {
+  const actor = await passwordFixture({ legacy: true });
+  const client = new AuthClient(app.origin);
+  const { email, password } = actor.credentials;
+  const otherId = new Types.ObjectId().toHexString();
+  const token = await assertPasswordLogin(await client.loginWithPassword({
+    email: `\t ${email.toUpperCase()} \n`, password, id: otherId, userId: otherId,
+    sessionVersion: 99, organizationId: actor.c.toHexString(), role: 'admin', workMode: 'admin',
+  }), client);
+  assert.equal(token.sub, actor.userId.toHexString());
+  assert.equal(token.sessionVersion, 0);
+  const grant = await getGrant(actor.userId);
+  assert.equal(await grants.countDocuments({ userId: actor.userId }), 1);
+  assert.equal(grant.sessionVersion, 0);
+  assert.equal(grant.expiresAt.getTime() - grant.createdAt.getTime(), 900000);
+  assert.equal(Object.hasOwn((await users.findOne({ _id: actor.userId }))!, 'sessionVersion'), false);
+  await assertResponse(await client.send('/api/auth/session'), 200, { expires: grant.expiresAt.toISOString() });
+  await assertCompany(client, actor.a, 'admin', 'admin:read');
+  await assertCompany(client, actor.b, 'staff');
+  await assertDenied(client, actor.b, 403, 'admin:read');
+  await assertDenied(client, actor.c, 403);
+  await assertResponse(await client.company(actor.b.toHexString(), 'admin:read',
+    { role: 'admin', workMode: 'admin', userId: otherId }), 403, { error: 'FORBIDDEN' });
+  await memberships.updateOne({ userId: actor.userId, organizationId: actor.a }, { $set: { role: 'staff' } });
+  await assertDenied(client, actor.a, 403, 'admin:read');
+  await assertCompany(client, actor.a, 'staff');
+  await memberships.updateOne({ userId: actor.userId, organizationId: actor.b }, { $set: { active: false } });
+  await assertDenied(client, actor.b, 403);
+});
+
+test('Credentials avslår okända, felaktiga och skadade uppgifter likadant och ändrar inga lagrade tillstånd', async () => {
+  const good = await passwordFixture();
+  const inactive = await passwordFixture({ active: false });
+  const legacy = await fixture({ legacy: true });
+  const broken: Parameters<typeof users.updateOne>[1][] = [
+    { $unset: { 'signIn.emailVerifiedAt': '' } },
+    { $set: { 'signIn.emailVerifiedAt': 'overifierad' } },
+    { $set: { 'signIn.emailVerifiedAt': new Date('2100-01-01') } },
+    { $set: { 'signIn.passwordHash': 'ogiltigt-format' } },
+    { $set: { 'signIn.passwordHash': good.hash.replace('m=19456', 'm=8192000') } },
+    { $set: { sessionVersion: '4' } },
+  ];
+  const damaged = [];
+  for (const update of broken) {
+    const actor = await passwordFixture();
+    await users.updateOne({ _id: actor.userId }, update);
+    damaged.push(actor);
+  }
+  const ambiguous = await passwordFixture();
+  await users.updateOne({ _id: ambiguous.userId }, { $set: { signIn: [
+    { email: ambiguous.credentials.email, emailVerifiedAt: new Date(), passwordHash: ambiguous.hash },
+  ] } });
+  const oldLogin = fictitiousEmail();
+  await db.collection('auth_test_accounts').updateOne({ userId: legacy.userId }, { $set: { login: oldLogin } });
+  const legacyProof = new AuthClient(app.origin);
+  assert.equal((await legacyProof.login({ ...legacy.credentials, login: oldLogin })).status, 200);
+  const savedUsers = await users.find().sort({ _id: 1 }).toArray();
+  const savedMemberships = await memberships.find().sort({ _id: 1 }).toArray();
+  const savedGrants = await grants.find().sort({ _id: 1 }).toArray();
+  const client = new AuthClient(app.origin);
+  for (const credentials of [
+    { ...good.credentials, password: good.credentials.password.trim() },
+    { ...good.credentials, email: fictitiousEmail() },
+    { ...good.credentials, email: good.credentials.email.replace('.', '') },
+    { ...good.credentials, email: good.credentials.email.replace('+prov', '') },
+    { email: oldLogin, password: legacy.credentials.password },
+    { login: oldLogin, password: legacy.credentials.password },
+    inactive.credentials, ambiguous.credentials, ...damaged.map(({ credentials }) => credentials),
+  ]) {
+    await assertCredentialsDenied(await client.loginWithPassword(credentials), client);
+    await assertDenied(client, good.a, 401);
+  }
+  assert.ok(isDeepStrictEqual(await users.find().sort({ _id: 1 }).toArray(), savedUsers), 'Kontona ändrades av inloggningen.');
+  assert.ok(isDeepStrictEqual(await memberships.find().sort({ _id: 1 }).toArray(), savedMemberships), 'Medlemskapen ändrades av inloggningen.');
+  assert.ok(isDeepStrictEqual(await grants.find().sort({ _id: 1 }).toArray(), savedGrants), 'Sessionsregistret ändrades av inloggningen.');
+});
+
+test('Credentials kontrollerar typer och gränser före databasen och använder en ersättningshash vid oanvändbara konton', async () => {
+  const active = await passwordFixture();
+  const inactive = await passwordFixture({ active: false });
+  const damaged = await passwordFixture();
+  await users.updateOne({ _id: damaged.userId }, { $set: { sessionVersion: null } });
+  const invalid = [
+    ...['', 42, { $ne: null }, ['a@example.test'], 'å@example.test', 'a @example.test', 'a..b@example.test',
+      'x'.repeat(65) + '@example.test', 'a@' + 'x'.repeat(64) + '.test',
+      'a@' + ('x'.repeat(63) + '.').repeat(4) + 'test', ' '.repeat(321) + 'a@example.test']
+      .map((email) => ({ ...active.credentials, email })),
+    ...['', 42, { $ne: null }, ['password'], '\ud800', 'a'.repeat(513), 'å'.repeat(257)]
+      .map((password) => ({ ...active.credentials, password })),
+  ];
+  const client = new AuthClient(app.origin);
+  await withMongoFailure('find', async () => {
+    for (const fields of invalid) await assertCredentialsDenied(await client.loginWithPassword(fields), client);
+    await assertResponse(await client.loginWithPassword(active.credentials), 503, { error: 'SESSION_UNAVAILABLE' });
+  });
+  let calls = 0;
+  for (const fields of invalid) {
+    assert.equal(await verifyExistingCredentials(fields, async () => { calls++; return true; }), null);
+  }
+  assert.equal(calls, 0);
+  const duplicateHash = await hashLoginPassword(active.credentials.password);
+  assert.ok(duplicateHash.split('$')[4] !== active.hash.split('$')[4], 'Salt återanvändes för samma lösenord.');
+  assert.equal(await verifyLoginPassword(duplicateHash, active.credentials.password), true);
+  let dummyHash: string | undefined;
+  for (const fields of [inactive.credentials, { ...active.credentials, email: fictitiousEmail() }, damaged.credentials]) {
+    assert.equal(await verifyExistingCredentials(fields, async (hash, password) => {
+      calls++;
+      assert.ok(hash !== inactive.hash && hash !== damaged.hash && hash !== active.hash);
+      assert.ok(password === fields.password);
+      assert.ok(dummyHash === undefined || hash === dummyHash);
+      dummyHash = hash;
+      assert.equal(await verifyLoginPassword(hash, password), false);
+      return true;
+    }), null);
+  }
+  assert.equal(calls, 3);
+  assert.equal(await verifyExistingCredentials(active.credentials, async (hash) => {
+    calls++;
+    assert.ok(hash === active.hash);
+    return false;
+  }), null);
+  assert.equal(calls, 4);
+});
+
+async function duringPasswordLogin(
+  actor: Awaited<ReturnType<typeof passwordFixture>>,
+  checkpoint: 'before-password' | 'before-registration',
+  change: () => Promise<void>,
+) {
+  const client = new AuthClient(app.origin);
+  const filter = { email: actor.credentials.email, checkpoint };
+  await credentialLatches.insertOne({ ...filter, state: 'armed' });
+  const pending = client.loginWithPassword(actor.credentials);
+  void pending.catch(() => undefined);
+  try {
+    const deadline = Date.now() + 7000;
+    while (!await credentialLatches.findOne({ ...filter, state: 'paused' })) {
+      if (Date.now() >= deadline) assert.fail('Den avsedda kontrollpunkten nåddes aldrig.');
+      await pause(25);
+    }
+    assert.equal((await users.findOne({ _id: actor.userId }))?.sessionVersion, 4);
+    assert.equal(await grants.countDocuments({ userId: actor.userId }), 0);
+    await change();
+    assert.equal((await users.findOne({ _id: actor.userId }))?.sessionVersion, 5);
+  } finally {
+    await credentialLatches.updateOne(filter, { $set: { state: 'released' } });
+  }
+  const token = await assertPasswordLogin(await pending, client);
+  assert.equal(token.sessionVersion, 4);
+  assert.equal((await getGrant(actor.userId)).sessionVersion, 4);
+  assert.equal(await grants.countDocuments({ userId: actor.userId }), 1);
+  await assertDenied(client, actor.a, 401);
+}
+
+test('återkallelse efter läst kontounderlag men före lösenordskontroll stoppar den äldre generationen', async () => {
+  const actor = await passwordFixture();
+  await duringPasswordLogin(actor, 'before-password', async () => {
+    assert.equal(await revokeAllSessions(actor.userId.toHexString()), true);
+  });
+  const fresh = new AuthClient(app.origin);
+  const token = await assertPasswordLogin(await fresh.loginWithPassword(actor.credentials), fresh);
+  assert.equal(token.sessionVersion, 5);
+  assert.equal(await grants.countDocuments({ userId: actor.userId, sessionVersion: 5 }), 1);
+  await assertCompany(fresh, actor.a, 'admin');
+});
+
+for (const [checkpoint, description] of [
+  ['before-password', 'efter läst kontounderlag'],
+  ['before-registration', 'efter godkänt lösenord men före registrering'],
+] as const) {
+  test(`atomiskt lösenordsbyte ${description} låter bara det nya lösenordet ge åtkomst`, async () => {
+    const actor = await passwordFixture();
+    const password = randomBytes(32).toString('base64url');
+    const hash = await hashLoginPassword(password);
+    privateLogValues.add(password);
+    privateLogValues.add(hash);
+    await duringPasswordLogin(actor, checkpoint, async () => {
+      const result = await db.collection('users').updateOne({ _id: actor.userId, sessionVersion: 4 },
+        { $set: { 'signIn.passwordHash': hash }, $inc: { sessionVersion: 1 } });
+      assert.equal(result.modifiedCount, 1);
+    });
+    const fresh = new AuthClient(app.origin);
+    await assertCredentialsDenied(await fresh.loginWithPassword(actor.credentials), fresh);
+    await assertDenied(fresh, actor.a, 401);
+    const token = await assertPasswordLogin(await fresh.loginWithPassword({ ...actor.credentials, password }), fresh);
+    assert.equal(token.sessionVersion, 5);
+    assert.equal(await grants.countDocuments({ userId: actor.userId, sessionVersion: 5 }), 1);
+    await assertCompany(fresh, actor.a, 'admin');
+  });
+}
+
+test('Credentials kräver CSRF, utfärdar skyddad cookie på HTTPS och avvisar återanvändning efter utloggning', async () => {
+  const actor = await passwordFixture();
+  const tlsApp = await startHttpsApp(config, keyPath, certPath);
+  try {
+    const client = new AuthClient(tlsApp.origin);
+    for (const csrf of ['missing', 'invalid'] as const) {
+      const response = await client.loginWithPassword(actor.credentials, csrf);
+      const { url } = await response.json();
+      assert.ok(typeof url === 'string' && new URL(url).searchParams.get('csrf') === 'true');
+      assert.equal(client.hasSession, false);
+      await assertDenied(client, actor.a, 401);
+    }
+    assert.equal(await grants.countDocuments({ userId: actor.userId }), 0);
+    const demo = new AuthClient(app.origin);
+    assert.equal((await demo.send('/demo/session', { method: 'POST', body: new URLSearchParams({ role: 'admin' }) })).status, 303);
+    assert.equal(demo.cookies.has('storageviewr-demo'), true);
+    await assertDenied(demo, actor.b, 401, 'admin:read');
+    for (const [name, value] of demo.cookies) client.cookies.set(name, value);
+    await assertPasswordLogin(await client.loginWithPassword(actor.credentials), client);
+    await assertCompany(client, actor.a, 'admin', 'admin:read');
+    await assertCompany(client, actor.b, 'staff');
+    await assertDenied(client, actor.b, 403, 'admin:read');
+    const replay = new AuthClient(tlsApp.origin, client.cookies);
+    assert.equal((await client.logout()).status, 200);
+    assert.equal(client.hasSession, false);
+    await assertDenied(replay, actor.a, 401);
+    assert.ok((await getGrant(actor.userId)).revokedAt instanceof Date);
+  } finally {
+    await tlsApp.stop();
+    assertPrivateLogs(tlsApp.logs());
+  }
+});
+
+test('Credentials returnerar generiskt 503 vid kontoläsning eller registrering och bevarar tidigare sessioner', async () => {
+  const actor = await passwordFixture();
+  const existing = new AuthClient(app.origin);
+  await assertPasswordLogin(await existing.loginWithPassword(actor.credentials), existing);
+  for (const command of ['find', 'insert'] as const) {
+    const unauthenticated = new AuthClient(app.origin);
+    for (const client of [unauthenticated, existing]) {
+      const response = await withMongoFailure(command, () => client.loginWithPassword(actor.credentials));
+      assert.equal(response.headers.getSetCookie().length, 0);
+      await assertResponse(response, 503, { error: 'SESSION_UNAVAILABLE' });
+    }
+    await assertDenied(unauthenticated, actor.a, 401);
+    await assertCompany(existing, actor.a, 'admin');
+    assert.equal(await grants.countDocuments({ userId: actor.userId }), 1);
+  }
+  const fresh = new AuthClient(app.origin);
+  await assertPasswordLogin(await fresh.loginWithPassword(actor.credentials), fresh);
+  await assertCompany(fresh, actor.a, 'admin');
+  assert.equal(await grants.countDocuments({ userId: actor.userId }), 2);
 });

@@ -4,7 +4,7 @@
 
 Det första beviset på att vi bygger rätt produkt är att en person kan gå från Mitt arbete till nästa lagerplats, med ett tydligt besked om vad som har sparats. Samma version ska visa hur administratören växlar arbetsläge.
 
-**Beslutat i produktdiskussionen.** Två roller, växlingsbart arbetsläge för administratör, svenska, mobil och dator, ljust och mörkt läge samt systemtema. Behåll nyckelfunktionerna från StorageViewr. Det befintliga repot är en skrivskyddad referens.
+**Beslutat i produktdiskussionen.** Två roller, växlingsbart arbetsläge för administratör, svenska, mobil och dator, ljust och mörkt läge samt systemtema. Utgå från de beskrivna kärnuppgifterna för lagret. V1 är en skrivskyddad referens. [Funktionella krav](FEATURES.md)
 
 **Föreslagen arbetsmetod.** Ett nytt separat repo med en modulär app. Bygg först en körbar demonstration med fiktiva uppgifter. Validera gränssnittet innan långsiktiga beslut om databas, identitet och drift. Demonstrationen ska fungera utan leverantörskonton.
 
@@ -26,7 +26,7 @@ Det första beviset på att vi bygger rätt produkt är att en person kan gå fr
 
 **Felkänsliga fall.** Prova dubbeltryck och ett svar som tappas efter registrering. Visa okänd status tills kvittot kontrollerats. Räknaren får endast öka en gång. Markera tydligt att både identitet och kvitto är simulerade.
 
-**Godkännande.** Kör från ren installation. Kontrollera båda arbetslägena på mobil och dator, i båda teman. Spara skärmbilder och testresultat. Bedöm om användaren utan stöd kan förklara skillnaden mellan utkast och bekräftad räkning. Kamera, produktion och migrering ingår först senare.
+**Godkännande.** Kör från ren installation. Kontrollera båda arbetslägena på mobil och dator, i båda teman. Spara skärmbilder och testresultat. Bedöm om användaren utan stöd kan förklara skillnaden mellan utkast och bekräftad räkning. Kamera och verksamhetsdrift ligger i senare etapper.
 
 ## 3. Etapp 2–4 · Säker grund och dagligt arbete
 
@@ -36,13 +36,15 @@ Det första beviset på att vi bygger rätt produkt är att en person kan gå fr
 
 **Etapp 2C.1 · Lokalt kontrollflöde.** Använd `npm run verify` och en installerad pre-push-hook för lokal verifiering. GitHub används för versionshantering. Vercels Git-integration planeras för distribution av en verifierad `main` efter anslutning och byggkonfiguration. [Teknikbeslut](decisions/0002-lokal-verifiering-och-distribution.md)
 
-**Föreslagen avgränsning för etapp 2D.** Utvärdera inloggningsmetoden för befintligt internt konto och avgränsa en verifierad koppling till 2C:s sessionsgräns. Planera inloggningsgränssnitt, inbjudningar, migrering och driftstart som egna uppdrag. [Nästa uppdrag](../FORTSATTNING.md)
+**Etapp 2C.2 · Självständig V2.** V2 börjar med en egen tom verksamhetsdatabas, konton och identifierare. V1 kan vägleda arbetsflöden och testidéer. START01 beskriver en första verifierad lagerstart från tom databas. MIG01 utgår genom beslutet. [Teknikbeslut 0004](decisions/0004-sjalvstandig-v2.md) · [START01](FEATURES.md#start01)
+
+**Etapp 2D · Lokal inloggning mot befintligt V2-konto.** Auth.js Credentials med Argon2id kopplar förhandsverifierad e-post och lösenord för ett fiktivt, i förväg skapat V2-konto till 2C:s sessionskedja. Den isolerade lokala testappen provar aktuell företagsroll, återkallelse och atomiskt lösenordsbyte under pågående inloggning. Huvudappen har fortsatt ingen publikt monterad inloggning. Utgå från den kod och de bevis som redan finns vid fortsatt granskning. Aktivering av verkliga adresser, inbjudningar, återställning och driftstart är separata uppdrag. [Avgränsad startprompt](../FORTSATTNING.md) · [Teknikbeslut 0003](decisions/0003-inloggning-med-e-post-och-losenord.md) · [Testbevis för 2D](PARITY.md#etapp-2d--inloggning-mot-befintligt-konto)
 
 **Godkännande 2.** Två företag får ha samma platskod. En användare får aldrig se det andra företagets data. Kontrollera direktanrop, rollbyte, företagsbyte och återkallad session. Bekräfta att känsliga fält aldrig skickas till personal.
 
-**Etapp 3 · Lager och artiklar.** Bygg lager, lagerplatser i serier, QR-etiketter, skyddade foton, produktregister, sökning och CSV-import. Koppla in riktiga artiklar i räkningsvyn och bevara gamla QR-adresser.
+**Etapp 3 · Lager och artiklar.** Bygg lager, platsserier, nya V2-etiketter, skyddade foton, manuellt produktregister, sökning och ordinarie CSV-import. Koppla V2-artiklar till räkningsvyn. [Lager och artiklar](FEATURES.md#lager-och-artiklar)
 
-**Godkännande 3.** Skriv ut etikett, byt platskod och följ den gamla länken. Testa dubbletter och en import med fel på sista raden. Inget får sparas delvis vid misslyckad import.
+**Godkännande 3.** Skriv ut en V2-etikett, byt visad platskod och följ samma V2-länk. Verifiera lager och företag. Prova dubbletter och en CSV-import med fel på sista raden. Ett misslyckat försök får inga delresultat.
 
 **Etapp 4 · Saldo och historik.** Skapa nollplacering, inleverans, del- och helflytt, kommenterad administrativ korrigering och spårbar historik. Inför exakta styckvärden och summeringar.
 
@@ -60,7 +62,7 @@ Det första beviset på att vi bygger rätt produkt är att en person kan gå fr
 
 **Tre obligatoriska gränsfall.** Ett lager med 201 platser ska kunna etablera en fullständig baslinje. En inventering med 501 avvikelser ska kunna avslutas. Vid verkliga avvikelser måste en tom beslutslista stoppas även om den skickas direkt till servern.
 
-**Godkännande 6.** Jämför verkliga regler i referenskoden mot v2 med fiktiva scenarier. Utredning bevarar saldot. Korrigering ändrar inte en historisk rapport. Ett tappat svar vid signering får aldrig ge två avslut.
+**Godkännande 6.** Kör de funktionella acceptansproven med fiktiva V2-data. Utredning bevarar saldot. Korrigering ändrar inte en historisk rapport. Ett tappat svar vid signering får aldrig ge två avslut. [Inventering och avslut](FEATURES.md#inventering-och-avslut)
 
 ## 5. Etapp 7 · Pilot, övergång och återgång
 
@@ -68,10 +70,12 @@ Det första beviset på att vi bygger rätt produkt är att en person kan gå fr
 
 **Mät arbetstiden.** Mät från en bekräftad räkning tills nästa plats kan räknas. Följ även fel, omräkningar och osäkra sparningar. Jämför med befintligt flöde i likvärdiga förhållanden. Lokal webbläsartid räcker inte för ett påstående om mobil prestanda.
 
-**Öva övergången.** Kartlägg gamla identifierare, länkar, roller och belopp. Kör en repeterbar provmigrering med isolerade data. Kontrollera summor per företag, produkt och plats, QR, signaturer, bilder, öppna avvikelser och rapporter. Dokumentera varje avvikelse.
+**Öva förstagångsstarten.** Kör START01 mot en tom V2-databas. Prova säker start av första administratören, skapa företag, personal, lager, platser och produkter, skriv ut V2-etiketter och genomför första fulla fysiska inventering per relevant lager. Stäm av kvitto, historik och startsaldon per placering och totalt efter signerat avslut. [Acceptansprov START01](FEATURES.md#start01)
 
-**Byt först efter godkännande.** Säkerhetskopiera och återläs i testmiljö. Avsluta eller hantera öppna inventeringar enligt en dokumenterad regel. Pausa skrivningar, kör slutlig överföring och stäm av innan v2 öppnas. Endast ett system tar emot ändringar åt gången.
+**Driftsäkerhet före start.** Driftansvarig övar säkerhetskopiering och återläsning i separat miljö och prövar åtkomstkontroll, kvitton och saldon efter återställning. Produktägaren och verksamhetsansvarig beslutar om åtkomst till V1-historik, signaturer, rapporter och retention. Driftansvarig verifierar faktisk åtkomst och återställningsmöjlighet inför arkivbeslut. V1 lämnas orörd under tiden.
 
-**Stopp och återgång.** Läcka mellan företag, dubbla saldon, saknade kvitton eller oförklarade differenser stoppar utrullningen. Före första v2-skrivningen kan v1 åter öppnas efter kontroll. Efter nya v2-skrivningar måste dessa först säkras, återföras och stämmas av. Byt aldrig bara tillbaka adressen.
+**Brytpunkt för verkligt lagerarbete.** Produktägaren och driftansvarig dokumenterar brytdatum, klockslag och vilket system som är styrande före och efter brytet. Säkra eller avsluta oavslutat lagerarbete, pausa skrivningar under skiftet, räkna fysiskt och stäm av innan V2 blir styrande. En lagerhändelse får bokföras i endast ett system.
 
-**Leveransbeslut.** Kräv verifierade kritiska tester, dokumenterad återställningsövning och godkännande från produkt- och driftansvariga. Projektplanen omfattar ingen faktisk publicering eller migrering.
+**Stopp och återgång.** Läcka mellan företag, dubbla saldon, saknade kvitton eller oförklarade differenser stoppar starten. Före första V2-skrivningen kan ansvariga efter kontroll låta tidigare system fortsätta. Efter första V2-skrivningen pausas arbetet. Säkra nya händelser och stäm av dem mot verkligt lager innan ansvariga beslutar om återgång och eventuell manuell korrigering. Återgångsplanen bygger på dokumenterad avstämning och ett styrande system åt gången.
+
+**Leveransbeslut.** Kräv godkänd förstagångsstart, kritiska åtkomst- och lagerprov, dokumenterad återställningsövning och ett gemensamt godkännande från produkt- och driftansvariga. [Teknikbeslut 0004](decisions/0004-sjalvstandig-v2.md#ansvar-före-drift)

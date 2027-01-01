@@ -29,22 +29,30 @@ Beroenden går från gränssnitt via modulens publika funktioner till domänregl
 
 Produktägaren har valt MongoDB för datalagring, Mongoose för databasåtkomst, Auth.js för autentisering och Vercel för drift. Företagsbundna frågor, samtidiga flyttar och sessionsåterkallelse prövas i ett separat projekt med fiktiva data. [Teknikbeslut och verifiering](decisions/0001-databas-identitet-drift.md)
 
-E-post och lösenord är arbetsantagandet. Applikationen äger användarkonton och medlemskap. Auth.js hanterar inloggningsflödet och en JWT-session i skyddad cookie. Servern kontrollerar sessionens registerpost, användaren, företaget och medlemskapet vid skyddade anrop. Mongoose körs i Vercels Node.js-runtime med en återanvänd anslutning per varm instans.
+E-post och lösenord via Auth.js Credentials används i den lokala prövningen i 2D. Applikationen äger användarkonton och medlemskap. Auth.js hanterar inloggningsflödet och en JWT-session i skyddad cookie. Servern kontrollerar sessionens registerpost, användaren, företaget och medlemskapet vid skyddade anrop. Mongoose är avsett att köras i Vercels Node.js-runtime med en återanvänd anslutning per varm instans. [Teknikbeslut om Credentials](decisions/0003-inloggning-med-e-post-och-losenord.md)
 
-Databasleverantör, region, nätverksåtkomst och prisplan avgörs inför anslutning av en driftmiljö. MongoDB Atlas är ett förslag. Inloggningsmetod, kontomigrering och e-posttjänst är också öppna. Återställningsmål, filförvaring, lagringstider, PWA-lagring på delade enheter och bevarande av v1:s QR-domän ingår i planeringen inför pilot.
+Databasleverantör, region, nätverksåtkomst och prisplan avgörs inför drift. MongoDB Atlas är ett förslag. Aktivering och verifiering av V2-adresser, kontoåterställning, e-posttjänst, återställningsmål, filförvaring, lagringstider och PWA-lagring på delade enheter ingår i planeringen inför pilot.
+
+## V2:s databasgräns
+
+V2 använder en egen, från början tom verksamhetsdatabas och äger sina modeller, samlingar, index, konton, interna id:n, sessioner och historik. `MONGODB_URI` och `MONGODB_DB` tillhör aktuell V2-miljö. Vid en framtida bedömning av delat kluster gäller separata databasnamn och avgränsade behörigheter. V2:s lokala verktyg och driftvägar använder inga V1-anrop, kontolänkar eller reservläsningar.
+
+Databasmodeller, aktuellt medlemsuppslag och Auth.js:s verifierade sessionskedja finns i servermoduler och provas med fiktiva data. Vid skyddade anrop kontrolleras användare, aktivt företag och aktuellt medlemskap. Planerade lagerrutter ska även avgränsa resurser, relationer, filer, utkast och cache per företag och vid behov per användare. Personal ska bara få tillåtna fält. Testreplikor och provappen är separata från byggd demo och framtida drift. Befintliga V2-poster omfattas av interna kompatibilitetsprov, till exempel för 2B-konton utan `sessionVersion`.
+
+Planerade V2-etiketter får stabila V2-identifierare skilda från platsens visade kod. Samma tryckta länk ska fungera efter kodändring när rätt konto har tillgång till företag, lager och plats. En V1-token, domän eller historiskt id ingår inte i länkkontraktet. [Databasbeslut](decisions/0004-sjalvstandig-v2.md) · [Krav på QR och verifiering](FEATURES.md#wh02)
 
 ## Databasgrund i huvudprojektet
 
 | Plats | Ansvar |
 |---|---|
 | `src/infrastructure/database` | Validerar `MONGODB_URI` och `MONGODB_DB` vid första begäran om anslutning. Återanvänder löfte och öppen Mongoose-anslutning per varm Node.js-instans med en konfigurerad databas. |
-| `src/modules/identity/user.ts` | `User` har stabilt MongoDB-`_id` och explicit aktiv status. Framtida sessionskod kopplar en verifierad inloggningsidentitet till detta id. |
+| `src/modules/identity/user.ts` | `User` har stabilt MongoDB-`_id`, explicit aktiv status, sessionsgeneration och ett valfritt dokument för inloggningsuppgifter. |
 | `src/modules/organizations/models.ts` | `Organization` har `_id`, validerat namn och aktiv status. `Membership` har obligatoriska `organizationId` och `userId`, aktiv status och rollen `staff` eller `admin`. Det unika indexet gäller paret även när medlemskapet är inaktivt. |
 | `src/modules/organizations/lookup-membership.ts` | Läser ett aktuellt medlemskap för den verifierade aktörens id och valt företag. Returnerar `{ userId, organizationId, role }` för tre aktiva poster. |
-| `scripts/db-indexes.ts` | Skapar och verifierar medlemsindex och samlingar vid uttrycklig körning mot en lokal 2B-testdatabas. |
+| `scripts/db-indexes.ts` | Skapar och verifierar samlingar samt medlems-, sessions- och inloggningsindex vid uttrycklig körning mot en lokal testdatabas med prefixet `storageviewr_2b_`. |
 | `scripts/run-db-tests.mjs` och `tests/integration/database.test.ts` | Startar och stänger en egen MongoDB-replika, kör huvudprojektets indexkommando och prövar de beständiga reglerna. |
 
-Uppslaget validerar båda id:n innan anslutning och avgränsar medlemsfrågan till användar- och företagsparet. Det läser aktiv status på nytt varje gång, returnerar `null` vid nekad åtkomst och ger separata fel vid problem med konfiguration eller databas. Framtida sessionskod måste tillhandahålla en betrodd aktör. Roll hämtas ur det aktuella medlemskapet och är frikopplad från presentationens arbetsläge.
+Uppslaget validerar båda id:n innan anslutning och avgränsar medlemsfrågan till användar- och företagsparet. Det läser aktiv status på nytt varje gång, returnerar `null` vid nekad åtkomst och ger separata fel vid problem med konfiguration eller databas. Sessionskedjan tillhandahåller den betrodda aktören. Roll hämtas ur det aktuella medlemskapet och är frikopplad från presentationens arbetsläge.
 
 Servermodulerna skyddas med `server-only`. CLI och integrationstester använder samma implementation med Nodes `react-server`-villkor i sina egna processer. Anslutningen har en poolgräns på fem och en tidsgräns på tre sekunder vardera för serverval och väntan på en poolanslutning. Ett misslyckat första försök tas ur anslutningscachen så att nästa försök kan öppna en ny anslutning. Mongoose återanvänder modeller per anslutning. Automatisk skapning av samlingar och index är avstängd, liksom buffring av modellkommandon. Indexkommandot skapar saknade strukturer och bevarar befintliga poster och andra index.
 
@@ -52,7 +60,7 @@ Servermodulerna skyddas med `server-only`. CLI och integrationstester använder 
 
 `src/modules/identity/auth.ts` använder Auth.js v4 (`next-auth` 4.24.15) för inloggning, CSRF, verifierad JWT och cookies i Node.js. Versionen har stöd för projektets Next.js- och React-versioner enligt paketets peer-krav. Åtkomstbeslut sker vid själva begäran och i medlemsuppslaget. `withAuth` används inte. `NEXTAUTH_SECRET` och `NEXTAUTH_URL` valideras när funktionerna används. Auth.js väljer HttpOnly, SameSite Lax, värdbunden cookie och Secure vid HTTPS. [Auth.js v4](https://next-auth.js.org/configuration/initialization#route-handlers-app) · [Säkerhetsrådet för withAuth](https://github.com/advisories/GHSA-6pw8-chrv-7mqx)
 
-Framtida identitetsverifiering kopplas in via Auth.js-provider. Providern måste binda en verifierad extern identitet till internt användar-id och fånga kontots generation vid verifiering, innan väntan på att registrera sessionen. En provider som själv läser verifieringsuppgifter behöver fånga generationen tillsammans med det verifierade underlaget. `readSignInIdentity` läser aktiv status och generation för ett redan verifierat internt id. Den lokala provprovidern finns endast i den separat byggda `tests/fixtures/auth-app`. Den använder slumpade uppgifter och en avgränsad testdatabas.
+En Auth.js-provider lämnar internt användar-id och den generation som hör till det verifierade underlaget, före registrering av sessionen. `readSignInIdentity` läser aktiv status och generation för ett redan verifierat internt id. Provprovidern `local-fixture` använder funktionen från den separat byggda `tests/fixtures/auth-app`. Providern `existing-account` hämtar själv det sammanhängande underlaget för e-post och lösenord.
 
 `User.sessionVersion` börjar på 0. En befintlig 2B-post utan fält behandlas som generation 0. Andra värden måste vara icke-negativa säkra heltal. `SessionGrant` i `session_grants` lagrar användar-id, SHA-256-digest av ett slumpat sessions-id, generation, starttid, absolut sluttid och eventuell återkallelsestid. Auth.js får det råa sessions-id:t endast för den krypterade JWT-cookien. Indexkommandot verifierar unikt digestindex, användarindex och TTL med `expireAfterSeconds: 0`. Servern kontrollerar tiden direkt även när TTL ännu inte har städat posten.
 
@@ -61,6 +69,16 @@ En verifierad inloggning registrerar en post med den generation som fångades vi
 Vid GET och POST på `/api/auth/session` kan Auth.js v4 fånga ett fel från sessionskontrollen och förbereda rensning av cookien. Route Handler-funktionen fångar därför otillgänglighet per begäran innan Auth.js hanterar felet. Den ersätter det förberedda svaret med HTTP 503, felkoden `SESSION_UNAVAILABLE` och `Cache-Control: private, no-store`. Svaret innehåller inget `Set-Cookie`, så klienten kan försöka igen med samma cookie när registret svarar. Vid saknad, utgången eller återkallad session gäller Auth.js ordinarie sessions- och cookiehantering. POST använder fortsatt Auth.js CSRF-kontroll.
 
 Vid utloggning låter servern Auth.js verifiera CSRF och köra sessionsåterkallelsen för rätt konto och digest. Auth.js v4 fortsätter normalt med cookierensning även om signOut-händelsen misslyckas. Det yttre anropet håller därför inne Auth.js-svaret vid skrivfel, svarar 503 och låter klienten försöka igen med samma cookie. Intern återkallelse av alla sessioner ökar användarens generation atomärt. Äldre poster kan ligga kvar men nekas direkt vid nästa kontroll. Den slutliga tids- och inaktivitetspolicyn för delade terminaler fastställs inför pilot. [Auth.js händelser](https://next-auth.js.org/configuration/events#signout)
+
+## E-post och lösenord i etapp 2D
+
+`credentials.ts` innehåller den tunna Auth.js-providern och serveruppslaget. `login-email.ts` delar adressnormaliseringen mellan Mongoose-schemat och uppslaget. `password.ts` validerar lösenordsfält och PHC-parametrar och laddar den plattformsspecifika Argon2-modulen först vid hashning eller verifiering. `User.signIn` är valfritt. Vanliga Mongoose-frågor utesluter fältet som standard, och dokumentets Mongoose-serialisering tar bort det. Uppslaget använder en uttrycklig projektion och returnerar endast `{ id, sessionVersion }`.
+
+Det partiella unika indexet `unique_sign_in_email` har nyckeln `signIn.email: 1` och filtret `{ 'signIn.email': { $type: 'string' } }`. Det omfattar sparade adresser oavsett kontostatus. Indexkommandot kontrollerar nyckelordning, unikhet, filter och övriga avsedda indexalternativ. Vid konflikt ligger konton och befintliga index kvar.
+
+Inloggningsuppslaget läser aktiv status, adress, verifieringstid, hash, id och generation i samma databasläsning. Om återkallelse eller ett atomiskt hash- och generationsbyte sker efter läsningen kan det fördröjda försöket bara registrera den äldre generationen. Den ger 401 vid nästa skyddade anrop. Medlemskap och roll hämtas först när den skyddade begäran görs.
+
+Felaktiga uppgifter ger Auth.js generiska `CredentialsSignin` med HTTP 401 för testsuitens JSON-anrop. Auth.js v4 kan annars lägga ett kastat fel från providern i omdirigeringsadressen. `handleAuthRequest` fångar därför verifieringsfelet per begäran och ersätter Auth.js-svaret vid otillgänglig verifiering eller registrering. Det ger HTTP 503 `SESSION_UNAVAILABLE` utan `Set-Cookie`. Svaren använder `Cache-Control: private, no-store`. Båda provproviderna monteras bara i testappen. [Beslut och avgränsning](decisions/0003-inloggning-med-e-post-och-losenord.md)
 
 ## Dataflöde efter första leveransen
 

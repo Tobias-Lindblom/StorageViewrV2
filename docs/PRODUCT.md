@@ -2,6 +2,12 @@
 
 Målet är att en ny medarbetare ska kunna verifiera rätt plats, räkna, få ett begripligt kvitto och gå vidare med en hand. Administratören ska kunna förklara ett saldo i efterhand och spåra varje beslut.
 
+## Ett nytt företag börjar från tomt läge
+
+V2 har en egen verksamhetsdatabas. Första administratören utses genom ett godkänt förfarande och upprättar nytt företag, personalmedlemskap, lager, platser och produkter. Produktregistret kan fyllas manuellt eller med ordinarie CSV-import. Administratören skriver ut nya V2-etiketter, upprättar placeringar och leder första fulla fysiska inventeringen per relevant lager. Signering och avstämning etablerar startsaldo och spårbar historik. Visa guidade startsteg tills baslinjen finns.
+
+V1:s arbetsflöden och produktvyer kan användas som skrivskyddade referenser. Produkter, länkar, etiketter, lösenord, sessioner och historik hanteras självständigt i V2. Produktägaren och verksamhetsansvarig fastställer tillsammans med driftansvarig hur tidigare V1-historik, signaturer och rapporter ska vara åtkomliga inför drift. [Beslut om självständig V2](decisions/0004-sjalvstandig-v2.md) · [Funktionell kravspecifikation](FEATURES.md) · [Förstagångsstart](FEATURES.md#start01)
+
 ## Vem får göra vad?
 
 | Uppgift | Personal | Administratör |

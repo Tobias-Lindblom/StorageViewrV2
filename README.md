@@ -2,6 +2,10 @@
 
 Lokal inventeringsdemo med svenska vyer för personal och administratör. Demon använder fiktiva produkter i Huvudlagret, Zon A, och körs utan databas eller tjänstekonton.
 
+V2 utvecklas fristående och börjar med en egen, tom MongoDB-verksamhetsdatabas. Installation, bygge, verifiering och körning utgår endast från V2. V1 är en skrivskyddad referens för arbetsflöden. Nya konton, produkter, etiketter och första fulla inventering ingår i det planerade startflödet. [Beslut 0004](docs/decisions/0004-sjalvstandig-v2.md) · [Projektplan](docs/ROADMAP.md) · [Funktionskrav](docs/FEATURES.md)
+
+Demon visar roll- och lägesväxling, manuell platsverifiering, räkning, utkast och simulerade kvitton. Beständigt lagerarbete, publika kontoflöden och förstagångsstart i en tom verksamhetsdatabas återstår. [Testbevis och luckor](docs/PARITY.md)
+
 ## Starta på Windows
 
 Använd Node.js 26.15.1 LTS och npm 11.21.3. Projektet stöder även Node.js 24 från 24.24.0. Om versionen redan är installerad med nvm kan du välja den med `nvm use 26.15.1` eller `nvm use 24.24.0`.
@@ -102,7 +106,7 @@ $env:MONGODB_DB = 'storageviewr_2b_example'
 npm.cmd run db:indexes -- --database storageviewr_2b_example
 ```
 
-Kommandot skapar saknade samlingar och verifierar medlemsindexet och sessionsindexen. En upprepad körning bevarar poster och andra index. Om dubbletter eller en oförenlig indexdefinition blockerar steget ger kommandot felkod. Granska den valda testdatabasens poster och index innan du försöker igen. Ingen automatisk rensning görs.
+Kommandot skapar saknade samlingar och verifierar medlemsindexet, sessionsindexen och det partiella unika indexet för inloggningsadresser. En upprepad körning bevarar poster och andra index. Om dubbletter eller en oförenlig indexdefinition blockerar steget ger kommandot felkod. Granska den valda testdatabasens poster och index innan du försöker igen. Ingen automatisk rensning görs.
 
 ## Serverns sessionskedja i etapp 2C
 
@@ -122,6 +126,12 @@ Läs diagnostiken under **provtur via HTTP**. Den visar två klienter som får a
 Serverkod som senare monterar riktig autentisering behöver `NEXTAUTH_SECRET` och en betrodd `NEXTAUTH_URL`. `http://127.0.0.1:3000` är ett exempel för lokal utveckling. Övriga värdar kräver HTTPS. Ange hemligheten via miljön. Sessionsproven skapar sina egna värden och är oberoende av terminalens databas- och Auth.js-inställningar.
 
 Om en utloggning svarar med HTTP 503 gick serverns återkallelse inte att bekräfta. Cookien behålls så att samma klient kan försöka igen. Sessionsregistret uppdateras innan Auth.js svar om lyckad utloggning lämnas vidare. [Testbevis och verifieringsgränser](docs/PARITY.md#etapp-2c--serverns-sessionskedja)
+
+## Inloggning mot befintligt konto i etapp 2D
+
+`npm.cmd run test:auth` kör även providern `existing-account` med riktiga Argon2id-jämförelser, CSRF, cookies och den skyddade provrutten. Följ fallen för normaliserad adress, företagsroller, återkallelse och atomiskt lösenordsbyte. Vid en fördröjd inloggning kan försöket registreras på den generation vars hash verifierades. Den generationen ger 401 efter återkallelsen. Ett nytt giltigt försök får den aktuella generationen.
+
+Om provet ger HTTP 401 med `CredentialsSignin` avvisades inloggningsuppgifterna. HTTP 503 med `SESSION_UNAVAILABLE` betyder att kontrollen eller registreringen tillfälligt misslyckades. En befintlig cookie kan användas vid omförsök. Vid modulfel vid start, kontrollera Node enligt `.nvmrc` och kör `npm ci`. `argon2` laddar en plattformsspecifik binär på servern. På Windows använder prövningen paketets förbyggda x64-binär. Testköraren skapar fiktiva adresser och lösenord automatiskt. Providern finns endast i den separat byggda testappen. [Teknikbeslut](docs/decisions/0003-inloggning-med-e-post-och-losenord.md) · [Testbevis för 2D](docs/PARITY.md#etapp-2d--inloggning-mot-befintligt-konto)
 
 ## Skärmbilder
 

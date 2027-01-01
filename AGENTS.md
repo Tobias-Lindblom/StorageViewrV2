@@ -2,6 +2,8 @@
 
 Gäller hela v2-projektet. Läs aktuell uppgift, berörda moduler och relevanta delar av docs/ innan du ändrar kod. Svara på svenska. Skriv svensk gränssnittstext och använd engelska namn i kod. Arbeta mot ett verifierbart användarflöde i taget.
 
+Bygg och verifiera V2 fristående med egen MongoDB-databas, egna konton och identifierare. V1 är en skrivskyddad referens för funktioner och testidéer. V2 ska kunna installeras, byggas, testas och köras utan åtkomst till V1:s repo, tjänster, data eller hemligheter. Knyt funktioner och acceptansprov till stabila krav-id:n och dokumentera faktiskt testbevis i matrisen. [Beslut 0004](docs/decisions/0004-sjalvstandig-v2.md) · [Funktionskrav](docs/FEATURES.md) · [Testmatris](docs/PARITY.md)
+
 ## Före ändring
 
 - Kontrollera arbetskatalog, Git-rot, remotes och status. Skydda andras ändringar. Äldre Tobias-Lindblom/StorageViewr är endast referens. Skriv aldrig i det repot, dess driftmiljö eller databas inom v2-uppdrag.
@@ -13,7 +15,7 @@ Gäller hela v2-projektet. Läs aktuell uppgift, berörda moduler och relevanta 
 
 - Behörighet kommer från verifierat medlemskap i aktivt företag. Personal utför lagerarbete. Administratör får också administrera. Endast administratören kan välja båda arbetslägena. Ett lägesbyte ändrar presentationen och får aldrig ge utökad behörighet.
 - Kontrollera åtkomst på servern för varje läsning och skrivning, även sökning, QR, foton, import och rapporter. Avgränsa relaterade objekt, cache och utkast per företag och användare. Personal ska aldrig få ekonomifält i hämtade data, HTML, klienttillstånd eller exporter. Dölj inte bara fälten med CSS.
-- Behåll stabila QR-länkar. Verifiera lager och plats, även vid manuell kod. Räkna faktiskt antal. Tomt fält, 0 st och uttryckligen bekräftad tom plats är tre skilda tillstånd.
+- Behåll stabila V2-QR-länkar även vid byte av visad platskod. Verifiera lager och plats, även vid manuell kod. Räkna faktiskt antal. Tomt fält, 0 st och uttryckligen bekräftad tom plats är tre skilda tillstånd.
 - En registrerad räkning ändrar aldrig disponibelt saldo. Vid signerat avslut krävs uttryckligt beslut för varje verklig avvikelse. Godkänd avvikelse uppdaterar saldo. Utredning bevarar saldo och förblir öppen. Kontrollera versioner och fullständighet igen på servern. Startsaldon har egna regler.
 - Spara saldo, revisionshändelse och kvitto atomärt när de hör ihop. Dubbeltryck och omförsök får aldrig skapa en andra effekt. Visa okänt resultat vid tappat svar och erbjud kvittokontroll. Ett utkast får aldrig kallas serverbekräftat. Ingen automatisk överskrivning vid konflikt.
 - Räkna SEK exakt med fyra decimaler. Separera inkommande varuvärde från lagersaldo och lagerhälsa. Historiska rapporter ska bevara uppgifter från signeringstillfället.

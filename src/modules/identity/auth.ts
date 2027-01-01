@@ -62,17 +62,36 @@ export function createAuthOptions(providers: NextAuthOptions['providers']): Next
   };
 }
 
-// Let Auth.js manage cookies, but withhold its response when a session operation is unavailable.
+// Withhold the Auth.js response when a credential or session operation is unavailable.
 export async function handleAuthRequest(
   request: NextRequest,
   context: { params: Promise<{ nextauth: string[] }> },
   options: NextAuthOptions,
 ): Promise<Response> {
   const failure = () => Response.json({ error: 'SESSION_UNAVAILABLE' }, { status: 503, headers: privateNoStore });
-  let sessionUnavailable = false;
+  let unavailable = false;
   try {
     const response: Response = await NextAuth(request, context, {
       ...options,
+      providers: options.providers.map((provider) => {
+        if (provider.type !== 'credentials') return provider;
+        const authorize: typeof provider.authorize = provider.options?.authorize ?? provider.authorize;
+        return {
+          ...provider,
+          options: {
+            ...provider.options,
+            async authorize(...args: Parameters<typeof authorize>) {
+              try {
+                return await authorize(...args);
+              } catch {
+                // Auth.js v4 otherwise puts the exception message in the redirect URL.
+                unavailable = true;
+                return null;
+              }
+            },
+          },
+        };
+      }),
       callbacks: {
         ...options.callbacks,
         async session(args) {
@@ -80,7 +99,7 @@ export async function handleAuthRequest(
             return await (options.callbacks?.session?.(args) ?? args.session);
           } catch (error) {
             // Auth.js catches session callback errors and prepares a cookie deletion.
-            if (isAuthUnavailable(error)) sessionUnavailable = true;
+            if (isAuthUnavailable(error)) unavailable = true;
             throw error;
           }
         },
@@ -92,12 +111,12 @@ export async function handleAuthRequest(
           try {
             await revokeSession(token);
           } catch {
-            sessionUnavailable = true;
+            unavailable = true;
           }
         },
       },
     });
-    if (sessionUnavailable) return failure();
+    if (unavailable) return failure();
     response.headers.set('Cache-Control', privateNoStore['Cache-Control']);
     return response;
   } catch (error) {

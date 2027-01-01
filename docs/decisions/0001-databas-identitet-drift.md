@@ -2,6 +2,8 @@
 
 **2026-12-30 · Beslutat av produktägaren i etapp 2A.** StorageViewr använder MongoDB för datalagring, Mongoose för databasåtkomst, Auth.js för autentisering och Vercel för drift. Det här beslutet ersätter de tidigare jämförelseuppdragen. Atlas är en föreslagen databasleverantör. E-post och lösenord är arbetsantagandet för konton. Den lokala prövningen har en egen låsfil och fiktiva data. [Körinstruktioner](../../experiments/etapp-2a/README.md)
 
+**Senare beslut.** Teknikvalen ovan gäller fortsatt. Förslag om V1-QR, kontomigrering, identifierarmappning och provmigrering är markerade som ersatta nedan. Lokal verifiering och metodval för 2D följer besluten 0002 och 0003. [0004 · Självständig V2](0004-sjalvstandig-v2.md) · [0002 · Lokal verifiering](0002-lokal-verifiering-och-distribution.md) · [0003 · Credentials](0003-inloggning-med-e-post-och-losenord.md)
+
 ## Versioner kontrollerade 2026-12-30
 
 | Del | Version och underlag | Stöd och kompatibilitet |
@@ -17,11 +19,13 @@ Det officiella nedladdningsmanifestet angav 9.0.9 som senaste patch i MongoDB 9.
 
 Om Credentials med lösenord väljs äger v2 `User` och dess lösenordshash i Mongoose. `authorize` kontrollerar kontot och returnerar dess interna id. Auth.js sköter inloggningsflödet, CSRF-skydd och JWT-baserad session. Credentials skapar inga användarposter. Den här modellen klarar sig med Mongoose som enda MongoDB-klient i applikationen. Om ett senare flöde behöver en adapter kontrolleras dess API-version, stödd driverversion, anslutningsägarskap och poolkostnad före installation. [Credentials i v4](https://next-auth.js.org/providers/credentials), [sessionsinställningar i v4](https://next-auth.js.org/configuration/options#session)
 
-- `User` har stabilt internt id, kontostatus och en separat inloggningsidentifierare. Regeln för normalisering och unika e-postadresser fastställs inför kontomigreringen.
+- `User` har stabilt internt id, kontostatus och en separat inloggningsidentifierare. Adressregeln för den lokala Credentials-prövningen finns i beslut 0003. [Normalisering i 2D](0003-inloggning-med-e-post-och-losenord.md#val-i-den-lokala-prövningen)
 - `Organization` har eget id och aktiv status. `Membership` binder `organizationId` och `userId` med ett unikt sammansatt index och förvarar aktuell roll och medlemsstatus.
 - Aktivt företag är den valda arbetskontexten, verifierad vid varje anrop. Rollen läses från medlemskapet. Arbetsläget väljer vy och svarsfält inom de rättigheter användaren redan har.
 - En skyddad rutt verifierar token, registerpost, användarstatus, företag, aktivt medlemskap och tillåten åtgärd före en resursfråga. Datamodulen filtrerar resursens och relaterade objekts `organizationId` även vid uppdateringar och direktanrop. Roll i en gammal token ger ingen rättighet.
 - Datamodulen väljer en begränsad projektion och returnerar separata svar för lagerarbete och ekonomivyer. Personalsvar innehåller inga ekonomifält. Användar- och företagsbundna svar cachas privat eller med `no-store`. Utkast rensas vid utloggning och när åtkomsten upphör.
+
+> **Historik · ersatt av 0003 och 0004.** Regeln för normalisering och unika e-postadresser fastställs inför kontomigreringen.
 
 ## Sessionslivscykel och kontoflöden
 
@@ -38,9 +42,11 @@ Rekommendationen vid lösenord är etablerade `argon2` för Node.js med Argon2id
 
 Välj en MongoDB-topologi med stöd för transaktioner över flera dokument. Flytten avgränsar båda saldoraderna till samma företag och kontrollerar deras förväntade revisioner. Använd en gemensam session och transaktion för de två saldoändringarna, historikhändelsen och kvittot. Unikt index på företag och operations-id och kontroll av aktör och normaliserat innehåll binder kvittot till originalbegäran. Identiskt omförsök får originalkvittot. Annat innehåll eller annan aktör avvisas, och en separat begäran med gamla revisioner lämnar saldona orörda. Vid okänt svar gör klienten en företagsbunden kvittokontroll. Kvittot kan läsas genom en annan klient och ger underlag vid omstart. [MongoDB:s transaktionskrav](https://www.mongodb.com/docs/manual/core/transactions-production-consideration/), [Mongoose-transaktioner](https://mongoosejs.com/docs/transactions.html)
 
-Behåll v1:s QR-adresser via en verifierad nyckelmappning till lager och plats. En kodändring ska kunna bevara gamla länkar. Versionsbind relationen mellan gamla identifierare, företag, lager och nya dokument före provmigreringen. Mappa v1-rollen `warehouse` till `staff` per medlemskap och stäm av administratörsrättigheter uttryckligen. Konton och samlingar kartläggs innan de kan importeras.
+> **Historik · ersatt av 0004.** Behåll v1:s QR-adresser via en verifierad nyckelmappning till lager och plats. En kodändring ska kunna bevara gamla länkar. Versionsbind relationen mellan gamla identifierare, företag, lager och nya dokument före provmigreringen. Mappa v1-rollen `warehouse` till `staff` per medlemskap och stäm av administratörsrättigheter uttryckligen. Konton och samlingar kartläggs innan de kan importeras.
 
-För SEK föreslås Decimal128 med fyra decimaler, decimalsträngar över API-gränsen och exakt decimalaritmetik i affärsreglerna. Verifiera avrundning, maxvärden och summeringar med testfall före migrering. Historiska rapporter behåller namn, antal, värden och underlag från signeringstillfället. Bevara källformat och avvikelser i en migreringsjournal och kör övningen mot syntetiska data innan ett skarpt beslut tas. [Decimal128](https://www.mongodb.com/docs/manual/reference/bson-types/#decimal128-bson-data-type), [funktionsmatrisen](../PARITY.md)
+För SEK föreslås Decimal128 med fyra decimaler, decimalsträngar över API-gränsen och exakt decimalaritmetik i affärsreglerna. Verifiera avrundning, maxvärden och summeringar med testfall inför drift. Historiska rapporter behåller namn, antal, värden och underlag från signeringstillfället. [Decimal128](https://www.mongodb.com/docs/manual/reference/bson-types/#decimal128-bson-data-type) · [Funktionsmatrisen](../PARITY.md)
+
+> **Historik · ersatt av 0004.** Verifiera avrundning, maxvärden och summeringar med testfall före migrering. Bevara källformat och avvikelser i en migreringsjournal och kör övningen mot syntetiska data innan ett skarpt beslut tas.
 
 ## Drift och återgång
 
@@ -61,9 +67,11 @@ En lokal primärnod bevisar transaktionsfallen. Tillgänglighet vid sekundärbor
 ## Tre beslut inför permanent användning
 
 1. **Databasleverantör och driftprofil.** Pröva Atlas som första alternativ. Besluta samtidigt om tillåten region, replika, nätverksåtkomst, anslutningsgräns, backup och prisplan. Valet avgör dataplacering, svarstid, kostnad och återställningsmål.
-2. **Inloggningsmetod och e-post.** Bekräfta arbetsantagandet Credentials med e-post och lösenord efter värdering av delade terminaler och återställningsbehov. Välj verifierings- och inbjudningstjänst när flödet är fastställt. Valet avgör kontoflödet och vilken säkring och support organisationen ansvarar för.
-3. **Kontomigrering och historiska identifierare.** Förbered en separat provmigrering med verifierad inbjudan eller återställning för befintliga konton, och stäm av gamla QR-adresser, roller och belopp. Valet avgör hur användare återfår åtkomst och vilka länkar, rapporter och historik som måste verifieras före övergång.
+2. **Aktivering och e-post.** Credentials med e-post och lösenord är vald för lokal prövning enligt 0003. Välj hur verifiering, inbjudan och återställning ska fungera när kontoflödet för drift är fastställt.
+3. **Historik · ersatt av 0004.** **Kontomigrering och historiska identifierare.** Förbered en separat provmigrering med verifierad inbjudan eller återställning för befintliga konton, och stäm av gamla QR-adresser, roller och belopp. Valet avgör hur användare återfår åtkomst och vilka länkar, rapporter och historik som måste verifieras före övergång.
 
 ## Avgränsning för etapp 2B
 
-Inför den permanenta MongoDB-anslutningsmodulen och modellerna för `User`, `Organization` och `Membership`. Lås kompatibla versioner, kör indexförberedelse som ett repeterbart steg och verifiera aktiv status, unika index och avvisade korsreferenser i en isolerad replika. Lägg beständiga sessionsregister och riktigt konto- och inloggningsflöde i ett efterföljande uppdrag. Hantera lagerflytt, datamigrering och Vercel-publicering som egna leveranser.
+Inför den permanenta MongoDB-anslutningsmodulen och modellerna för `User`, `Organization` och `Membership`. Lås kompatibla versioner, kör indexförberedelse som ett repeterbart steg och verifiera aktiv status, unika index och avvisade korsreferenser i en isolerad replika. Lägg beständiga sessionsregister och riktigt konto- och inloggningsflöde i ett efterföljande uppdrag. Lagerflytt och Vercel-publicering hanteras som egna leveranser.
+
+> **Historik · ersatt av 0004.** Hantera lagerflytt, datamigrering och Vercel-publicering som egna leveranser. Den tidigare planen på V1-datamigrering är ersatt av självständig förstagångsstart.

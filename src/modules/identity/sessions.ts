@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { isObjectIdOrHexString, Types } from 'mongoose';
 import { connectDatabase, DatabaseError } from '../../infrastructure/database/connection.ts';
 import { getSessionGrantModel } from './session-grant.ts';
-import { getUserModel, initialSessionVersion, isSessionVersion } from './user.ts';
+import { getUserModel, initialSessionVersion, isSessionVersion, readActiveAccountVersion } from './user.ts';
 
 export const sessionLifetimeSeconds = 15 * 60;
 export type VerifiedSignIn = { readonly id: string; readonly sessionVersion: number };
@@ -23,19 +23,13 @@ function digest(sessionId: string): string {
   return createHash('sha256').update(sessionId).digest('hex');
 }
 
-function currentVersion(user: { active: boolean; sessionVersion?: unknown } | null): number | null {
-  if (user?.active !== true) return null;
-  if (!Object.hasOwn(user, 'sessionVersion')) return initialSessionVersion;
-  return isSessionVersion(user.sessionVersion) ? user.sessionVersion : null;
-}
-
 // Capture the generation at identity verification, before any delayed JWT callback.
 export async function readSignInIdentity(userId: string): Promise<VerifiedSignIn | null> {
   if (!validUserId(userId)) return null;
   const connection = await connectDatabase();
   try {
     const user = await getUserModel(connection).findById(userId).select('active sessionVersion').lean().exec();
-    const sessionVersion = currentVersion(user);
+    const sessionVersion = readActiveAccountVersion(user);
     return sessionVersion === null ? null : { id: userId, sessionVersion };
   } catch {
     throw new DatabaseError('Inloggningen kunde inte slutföras.');
@@ -71,7 +65,7 @@ export async function readActiveSession(identity: SessionIdentity): Promise<{ us
     ]);
     const [grant] = grants;
     const now = Date.now();
-    if (currentVersion(user) !== identity.sessionVersion || grants.length !== 1 ||
+    if (readActiveAccountVersion(user) !== identity.sessionVersion || grants.length !== 1 ||
         !(grant.userId instanceof Types.ObjectId) || !grant.userId.equals(userId) || grant.sessionDigest !== sessionDigest ||
         grant.sessionVersion !== identity.sessionVersion || grant.revokedAt !== null ||
         !(grant.createdAt instanceof Date) || !(grant.expiresAt instanceof Date) ||

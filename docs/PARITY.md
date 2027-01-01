@@ -1,35 +1,42 @@
 # Funktions- och testmatris
 
-Referens för kartläggning är [StorageViewr på GitHub](https://github.com/Tobias-Lindblom/StorageViewr/tree/0ffae80e20ad1ec29fb84f89de44e9c85b5de96a). Sökvägar nedan gäller den revisionen. Läs befintliga tester och regler som specifikation av beteenden. Jämför med produkten och dokumentera skillnader före övergång. Använd aldrig v1:s driftdata för utveckling.
+V2:s krav och reproducerbara acceptansprov finns i [den funktionella specifikationen](FEATURES.md). Den här matrisen är källa för status, testbevis och luckor. V1-sökvägar är referensuppgifter från den tidigare kartläggningen och har inte kontrollerats på nytt i 2C.2. [Låst V1-revision](https://github.com/Tobias-Lindblom/StorageViewr/tree/0ffae80e20ad1ec29fb84f89de44e9c85b5de96a)
 
-Status gäller v2. Alla rader börjar öppna. Ange testfil, testnamn, version och verkligt utfall vid ändring. Registrera UI-demo separat från serverbevis. En rad som kräver fysisk telefon är fortfarande öppen tills den provats. Lägg till saknade fall när referensen inventeras.
+Ange testfil, testnamn, version och faktiskt utfall när bevis läggs till. Registrera UI-demo separat från serverbevis. En rad som kräver fysisk telefon är öppen tills den provats på fysisk enhet.
 
-| ID | Etapp | Referens i v1 eller ändring | Bevis som krävs | Status |
+| ID | Etapp | Referensuppgift eller V2-ändring | Bevis som krävs | Status |
 |---|---|---|---|---|
-| UX01 | 1 | Nya arbetslägen | Admin byter i båda riktningar. Personal saknar kontroll. Alla tre teman fungerar efter omladdning. Inget värde i personalens datasvar. | Verifierad i demon |
-| ID01 | 2 | tests/foundation.test.ts | Inloggning, utloggning, återkallad session, företagsbyte, inbjudan och återkallat medlemskap. Personal nekas genom direkt anrop. | Öppen |
-| ID02 | 2–7 | Isolering | Två företag med samma artikelnummer och platskod. Försök korsa data via sökning, foton, QR, räkning, PDF, historik och lokal lagring. Inga läckor eller effekter. | Öppen |
-| WH01 | 3 | tests/warehouse.test.ts | Flera lager. Skapa och redigera, batch om 100 platser, rulla tillbaka vid kollision. Skydda inaktivering av lager med aktiva platser. | Öppen |
-| WH02 | 3, 7 | tests/counting.test.ts | Gamla etiketter fungerar vid kodbyte. Inloggning och rätt företag krävs. Hantera tvetydig kod, fel plats, manuell kod, flera inventeringar och utskrivna etiketter. | Öppen |
-| PR01 | 3 | tests/product.test.ts | Unikt artikelnummer per företag, filtrering, sidindelning, privat foto, CSV-förhandsvisning, radfel samt atomär import. | Öppen |
-| ST01 | 4 | tests/inventory.test.ts | Separata placeringar och totalsaldo. Inleverans, nollplacering, del- och helflytt. Flytta 6 från 24 till 40 ger 18 och 46, totalt 64. Återställ båda sidor vid fel. | Öppen |
-| ST02 | 4 | tests/inventory.test.ts | Korrigering kräver administratör och kommentar. Registrera före, efter, vem och orsak. Blockera inaktivering vid kvarvarande saldo. | Öppen |
-| IN01 | 1, 5 | tests/counting.test.ts | Verifiering, explicit noll, tom plats, befintlig oväntad artikel, omräkning, äldre svar och versionskonflikt. Inga ändrade saldon före avslut. | Öppen |
-| IN02 | 5 | src/features/inventory/count-operations.ts | Förlorat svar, dubbeltryck och samtidig kontroll ger högst en räkning. Efter senare omräkning returneras rätt ursprungskvitto. | Öppen |
-| IN03 | 5 | Ny förbättring | Återställ 43 av 47 rader efter verkligt processavslut. Skydda delad enhet och varna vid nekad lagring. Avvisa föråldrad bekräftelse. | Öppen |
-| IN04 | 5–6 | src/features/inventory/sessions.ts | Första inventering av 201 aktiva platser fungerar som en helhet. Delinventering skapar ingen full baslinje. Ökning från 0 på första fulla räkningsunderlaget blir startsaldo. | Öppen |
-| IN05 | 6 | src/validation/inventory-session.ts och sessions.ts | Vid verkliga avvikelser avslås tom, ofullständig, duplicerad och främmande beslutsmängd. 501 giltiga beslut kan granskas och avslutas. Noll avvikelser kräver noll beslut. | Öppen |
-| IN06 | 6 | tests/counting.test.ts | Godkänn ändrar saldo vid signerat avslut. Utred behåller saldo och öppet ärende. Följ upp, godkänn eller stäng med historik. Ändrad version kräver ny kontroll. Dubbel signering ger ett avslut. | Öppen |
-| HE01 | 6 | src/features/inventory/inventory-health.ts | Ingen procentsats före full baslinje. Jämför per produktplacering, ålder, ändringar och avvikelser mot referensen. Bevara förslag, aktivitet och första lagerstart i flera lager. | Öppen |
-| RP01 | 6 | tests/report.test.ts | Namn, pris och saldo ändras efter signering. PDF behåller signerade uppgifter, tomma och oförändrade rader. Inkommande värde påverkar endast rapport. Fyra decimaler bevaras och äldre rapporter fungerar. | Öppen |
-| RP02 | 6 | tests/report.test.ts | Plats-, avvikelse- och lagerhälsorapporter, ej prissatta produkter, sidbrytning och långa namn. | Öppen |
-| QA01 | 7 | Mobil verifiering | Testa fysisk iPhone och Android, PWA-uppdatering, QR i dåligt ljus, nekad kamera, svagt nät, två samtidiga användare, tangentbord, VoiceOver och båda teman. | Öppen |
-| QA02 | 7 | Utökad prestandakontroll | 2 000 produkter över 200 platser, 500 produkter på en plats och en tom plats. Spara baslinjer och uppmätt skillnad. | Öppen |
-| MIG01 | 7 | Övergång | Öva import, verifiering och återgång. Jämför behörigheter, delsaldon, totalsaldon, värden, öppna avvikelser, historik, signaturer, QR och rapporter. | Öppen |
+| [UX01](FEATURES.md#ux01) | 1 | Nya arbetslägen | Admin byter i båda riktningar. Personal saknar kontroll. Alla tre teman fungerar efter omladdning. Inget värde i personalens datasvar. | Verifierad i demon |
+| [ID01](FEATURES.md#id01) | 2 | tests/foundation.test.ts | Inloggning, utloggning, återkallad session, företagsbyte, inbjudan och återkallat medlemskap. Personal nekas genom direkt anrop. | Öppen |
+| [ID02](FEATURES.md#id02) | 2–7 | Isolering | Två företag med samma artikelnummer och platskod. Försök korsa data via sökning, foton, QR, räkning, PDF, historik och lokal lagring. Inga läckor eller effekter. | Öppen |
+| [WH01](FEATURES.md#wh01) | 3 | tests/warehouse.test.ts | Flera lager. Skapa och redigera, batch om 100 platser, rulla tillbaka vid kollision. Skydda inaktivering av lager med aktiva platser. | Öppen |
+| [WH02](FEATURES.md#wh02) | 3, 5, 7 | tests/counting.test.ts | Tryckt V2-etikett fungerar efter byte av visningskod. Verifiera lager och företag, manuell kod, nekad kamera, tvetydig kod, fel plats och flera inventeringar. V1-token, V1-domän och V1-id ingår inte. | Öppen |
+| [PR01](FEATURES.md#pr01) | 3 | tests/product.test.ts | Unikt artikelnummer per företag, filtrering, sidindelning, privat foto, CSV-förhandsvisning, radfel samt atomär import. | Öppen |
+| [ST01](FEATURES.md#st01) | 4 | tests/inventory.test.ts | Separata placeringar och totalsaldo. Inleverans, nollplacering, del- och helflytt. Flytta 6 från 24 till 40 ger 18 och 46, totalt 64. Återställ båda sidor vid fel. | Öppen |
+| [ST02](FEATURES.md#st02) | 4 | tests/inventory.test.ts | Korrigering kräver administratör och kommentar. Registrera före, efter, vem och orsak. Blockera inaktivering vid kvarvarande saldo. | Öppen |
+| [IN01](FEATURES.md#in01) | 1, 5 | tests/counting.test.ts | Verifiering, explicit noll, tom plats, befintlig oväntad artikel, omräkning, äldre svar och versionskonflikt. Inga ändrade saldon före avslut. | Öppen |
+| [IN02](FEATURES.md#in02) | 5 | src/features/inventory/count-operations.ts | Förlorat svar, dubbeltryck och samtidig kontroll ger högst en räkning. Efter senare omräkning returneras rätt ursprungskvitto. | Öppen |
+| [IN03](FEATURES.md#in03) | 5 | Ny förbättring | Återställ 43 av 47 rader efter verkligt processavslut. Skydda delad enhet och varna vid nekad lagring. Avvisa föråldrad bekräftelse. | Öppen |
+| [IN04](FEATURES.md#in04) | 5–6 | src/features/inventory/sessions.ts | Första inventering av 201 aktiva platser fungerar som en helhet. Delinventering skapar ingen full baslinje. Ökning från 0 på första fulla räkningsunderlaget blir startsaldo. | Öppen |
+| [IN05](FEATURES.md#in05) | 6 | src/validation/inventory-session.ts och sessions.ts | Vid verkliga avvikelser avslås tom, ofullständig, duplicerad och främmande beslutsmängd. 501 giltiga beslut kan granskas och avslutas. Noll avvikelser kräver noll beslut. | Öppen |
+| [IN06](FEATURES.md#in06) | 6 | tests/counting.test.ts | Godkänn ändrar saldo vid signerat avslut. Utred behåller saldo och öppet ärende. Följ upp, godkänn eller stäng med historik. Ändrad version kräver ny kontroll. Dubbel signering ger ett avslut. | Öppen |
+| [HE01](FEATURES.md#he01) | 6 | src/features/inventory/inventory-health.ts | Ingen procentsats före full baslinje. Jämför per produktplacering, ålder, ändringar och avvikelser mot referensen. Bevara förslag, aktivitet och första lagerstart i flera lager. | Öppen |
+| [RP01](FEATURES.md#rp01) | 6 | tests/report.test.ts | Namn, pris och saldo ändras efter signering. PDF behåller signerade uppgifter, tomma och oförändrade rader. Inkommande värde påverkar endast rapport. Fyra decimaler bevaras och äldre rapporter fungerar. | Öppen |
+| [RP02](FEATURES.md#rp02) | 6 | tests/report.test.ts | Plats-, avvikelse- och lagerhälsorapporter, ej prissatta produkter, sidbrytning och långa namn. | Öppen |
+| [QA01](FEATURES.md#qa01) | 7 | Mobil verifiering | Testa fysisk iPhone och Android, PWA-uppdatering, QR i dåligt ljus, nekad kamera, svagt nät, två samtidiga användare, tangentbord, VoiceOver och båda teman. | Öppen |
+| [QA02](FEATURES.md#qa02) | 7 | Utökad prestandakontroll | 2 000 produkter över 200 platser, 500 produkter på en plats och en tom plats. Spara baslinjer och uppmätt skillnad. | Öppen |
+| MIG01 | 7 (historisk) | Tidigare provmigrering av data, konton, historik och identifierare | [Beslut 0004](decisions/0004-sjalvstandig-v2.md) | Utgår genom beslut 2C.2 |
+| [START01](FEATURES.md#start01) | 7 | Självständig förstagångsstart efter 2C.2 | Kör i tom V2-databas. Utse första admin säkert, skapa företag, personal, lager, platser, produkter och V2-etiketter. Signera första fulla inventering per relevant lager. Stäm av 24, 0 och 12 per placering, totalt 36, och verifiera ett avslut med samma kvitto vid omförsök. | Öppen |
 
-## Kända skillnader mot v1
+## Bevisluckor efter 2C.2
 
-Referensens startvalidering begränsar antalet platser till 200 medan första inventeringen kräver hela lagret. Listan med beslut är begränsad till 500. Avslutslogiken kan falla tillbaka på godkännande vid tom lista. Dessa beteenden får egna regressionstester. Bevara skyddet för fullständighet och explicit godkännande. Granska om fler gränser finns innan en generell kapacitetsgaranti lämnas.
+Matrisen har 20 aktiva krav. UX01 har verifierad demo. ID01, ID02, ST01, IN01 och IN02 har avgränsade delbevis i demo, huvudprojektets servergrund eller den isolerade prövningen. Deras fulla acceptansprov återstår.
+
+Egna verifieringsbevis saknas för 14 aktiva krav. Det gäller WH01, WH02, PR01, ST02, IN03, IN04, IN05, IN06, HE01, RP01, RP02, QA01, QA02 och START01. MIG01 är historiskt och ingår inte i aktiva krav.
+
+## Referensuppgifter om gränsfall i V1
+
+Enligt uppdragets underlag begränsar den tidigare startvalideringen antalet platser till 200 medan första inventeringen kräver hela lagret. Beslutslistan anges ha en gräns på 500 och avslutslogiken anges kunna falla tillbaka på godkännande vid tom lista. Dessa uppgifter är testidéer för V2. De konkreta regressionerna är en full baslinje med 201 platser och 501 avvikelser som kräver uttryckliga beslut, inklusive ett direktanrop med tom lista. [IN04](FEATURES.md#in04) · [IN05](FEATURES.md#in05)
 
 ## Delbevis från etapp 1
 
@@ -167,3 +174,20 @@ Windows verifierades med Git for Windows 2.56.1, Node.js 26.15.1, npm 11.21.3 oc
 | Rättat omförsök med Actions-flödet borttaget i testkopian | Från `9bddca9386e2` till `d4c9a2f207ce`. Samtliga 63 apptester passerade igen. |
 
 De lokala replikorna och den tillfälliga Auth.js-byggkatalogen städades efter proven. Efter verifieringen togs `.github/workflows/ci.yml` bort även i huvudprojektets arbetskopia. GitHub Actions visade tidigare felstatus för `verify` och `database` på utgångspunkten `4fdc289`, utan redovisade jobbsteg. Det gick inte att läsa `main`-grenens skyddsregler med tillgänglig åtkomst. Ett eventuellt krav på de gamla statuskontrollerna kan hindra sammanslagning. Vercels Git-integration och distribution har inte provats i drift. [Historisk GitHub Actions-körning](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52961438571)
+
+## Etapp 2D · inloggning mot befintligt konto
+
+2027-01-01 · utgångspunkt `987f44a`. Den isolerade Next.js-appen monterar `existing-account` vid sidan av den tidigare provprovidern. Testerna använder fiktiva adresser, asynkron Argon2id och en lokal MongoDB-replika. Båda huvudkraven står kvar som öppna. Inbjudningar, verifiering av riktiga adresser och företagsgränserna i lagerfunktionerna återstår. [Teknikbeslut om Credentials](decisions/0003-inloggning-med-e-post-och-losenord.md)
+
+| Krav | Verifierat beteende | Prov |
+|---|---|---|
+| ID01 | E-postens yttre blanktecken och skiftläge normaliseras. Lösenordets blanktecken är betydelsefulla. En befintlig användare får exakt en Auth.js-registerpost med sitt id och sin generation. En äldre användare med inloggningsuppgifter och utan generationsfält får generation 0. Saknade, inaktiva, felaktiga och skadade underlag ger samma avslag och inga konto-, medlems- eller registerändringar. | Riktig CSRF, HTTP-cookie och MongoDB. Ogiltiga typer och längder avvisas innan databasfråga. Ersättningshashens kontrollflöde provas deterministiskt. Den gamla provproviderns egna uppgifter nekas av `existing-account`. |
+| ID01 | Återkallelse efter läst kontounderlag och före lösenordskontroll höjer generationen från 4 till 5. Försöket registreras på 4 och får 401 vid skyddat anrop. | Testappen signalerar den exakta platsen i körningen. Testet höjer generationen med `revokeAllSessions`, släpper pausen och kontrollerar MongoDB-posten samt en separat HTTP-begäran. En färsk verifiering får generation 5 och åtkomst. |
+| ID01 | Atomiskt hash- och generationsbyte gör det äldre försöket obrukbart både vid paus före Argon2-kontroll och vid paus efter godkänt lösenord före registrering. Det gamla lösenordet nekas vid nytt försök. | I båda fallen gör testet en MongoDB-skrivning som byter hash och höjer generationen. Den äldre posten finns på 4 och ger 401. Det nya lösenordet ger generation 5 och behörig åtkomst. |
+| ID01 | Saknad eller felaktig CSRF ger ingen session. HTTPS ger värdbunden HttpOnly-cookie med Secure. Kopia av cookien nekas efter utloggning. Sessionssvaret innehåller endast sluttiden. Tillfälligt fel vid kontoläsning eller registrering ger 503 med `private, no-store` utan cookieförändring eller ny registerpost. | Lokal TLS, MongoDB-felinjektion, återhämtning vid omförsök samt kontroller av svar, omdirigeringar och loggar. |
+| ID01 | Två äldre användare utan adress kan samexistera. Samtidiga försök att spara samma normaliserade adress träffar MongoDB:s unika index, även för inaktiva konton. Standardprojektion och dokumentserialisering utesluter inloggningsunderlaget. | Exakt partiellt indexfilter, upprepat indexsteg, dubbletter och oförenligt filter med bevarade poster och index. |
+| ID02 | Samma inloggade konto får admin i A, staff i B och nekas i C. Ändrad roll eller återkallat medlemskap påverkar nästa begäran med samma cookie. Påstått id, roll och arbetsläge ger inga extra rättigheter. En demoadministratörscookie ger ensam 401. | Skyddade HTTP-anrop. Playwright kontrollerar också att den nya providerns callback ger 404 i huvudappen. |
+
+Lokal slutkontroll på Windows x64 med Node.js 26.15.1, npm 11.21.3, MongoDB Community 9.0.9, Next.js 16.5.3, Mongoose 9.14.2, Auth.js 4.24.15 och Argon2 0.45.3. `npm.cmd ci` lyckades. `npm.cmd run hooks:status` visade aktiv och körbar hook. `npm.cmd run test:hooks` gav 4 av 4. `npm.cmd run verify` godkände lint, typkontroll och produktionsbygge. Enhetsproven gav 5 av 5, Playwright med och utan demo gav 25 av 25, databasproven gav 21 av 21 och sessionsproven gav 23 av 23. Det är 74 apptester, varav tre nya databasfall och åtta nya sessionsfall. `test:auth` har även körts på Windows med Node.js 24.24.0 och gav 23 av 23.
+
+Huvudbygget och Playwright kördes med tomma databas- och Auth.js-variabler före testreplikornas start. Efter verifieringen var testprocesserna och de tillfälliga testkatalogerna borta. GitHub Actions, Linux och Vercel omfattas inte av den lokala körningen. [Databastester](../tests/integration/database.test.ts) · [Sessionsprover](../tests/integration/auth.test.ts) · [Körinstruktioner](../README.md#inloggning-mot-befintligt-konto-i-etapp-2d)

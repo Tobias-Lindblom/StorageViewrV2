@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import mongoose, { Types } from 'mongoose';
 import type { UpdateQuery } from 'mongoose';
 import { DatabaseConfigurationError } from '../../src/infrastructure/database/config.ts';
 import { closeDatabase, connectDatabase, DatabaseError } from '../../src/infrastructure/database/connection.ts';
-import { getUserModel } from '../../src/modules/identity/user.ts';
+import { hashLoginPassword } from '../../src/modules/identity/password.ts';
+import { getUserModel, signInEmailIndex } from '../../src/modules/identity/user.ts';
 import { lookupActiveMembership } from '../../src/modules/organizations/lookup-membership.ts';
 import { getOrganizationModels, membershipIndex } from '../../src/modules/organizations/models.ts';
 import type { MembershipRole } from '../../src/modules/organizations/models.ts';
@@ -278,6 +280,68 @@ test('oförenlig indexdefinition lämnas orörd och ger felstatus', async () => 
   assert.deepEqual(await membership.indexes(), before);
   assert.deepEqual(await membership.find().toArray(), data);
 });
+
+test('partiellt inloggningsindex tillåter äldre konton men reserverar en normaliserad adress även för inaktiva konton', async () => {
+  const User = getUserModel(await connectDatabase());
+  const email = 'lager.vast+prov@example.test';
+  const signIn = { email, emailVerifiedAt: new Date(), passwordHash: await hashLoginPassword(randomBytes(24).toString('base64url')) };
+  const collection = client.db(database).collection('users');
+  const legacyIds = [new Types.ObjectId(), new Types.ObjectId()];
+  await collection.insertMany(legacyIds.map((_id) => ({ _id, active: true })));
+  assert.equal(await User.countDocuments({ _id: { $in: legacyIds }, signIn: { $exists: false } }), 2);
+
+  const created = await Promise.allSettled([
+    User.create({ active: true, signIn }),
+    User.create({ active: false, signIn: { ...signIn, email: `  ${email.toUpperCase()} \n` } }),
+  ]);
+  const winner = created.find((result) => result.status === 'fulfilled');
+  const rejected = created.find((result) => result.status === 'rejected');
+  assert.ok(winner && rejected && rejected.reason?.code === 11000, 'Exakt en samtidig skrivning ska nekas av MongoDB.');
+  const { _id } = winner.value;
+  assert.equal(await collection.countDocuments({ 'signIn.email': email }), 1);
+  assert.equal(winner.value.toJSON().signIn, undefined);
+  assert.equal(winner.value.toObject().signIn, undefined);
+  assert.equal((await User.findById(_id).lean().exec())?.signIn, undefined);
+  assert.equal((await User.findById(_id).exec())?.signIn, undefined);
+  const explicitlySelected = await User.findById(_id).select('+signIn').orFail().exec();
+  assert.ok(explicitlySelected.signIn?.passwordHash === signIn.passwordHash, 'Verifieringsunderlaget gick inte att läsa explicit.');
+  assert.equal(explicitlySelected.toJSON().signIn, undefined);
+  assert.equal(explicitlySelected.toObject().signIn, undefined);
+  await User.updateOne({ _id }, { $set: { active: false } }).exec();
+  await assert.rejects(User.create({ active: true, signIn }), { code: 11000 });
+
+  const indexes = await collection.indexes();
+  const found = indexes.find(({ name }) => name === signInEmailIndex.options.name);
+  assert.deepEqual(found?.key, { 'signIn.email': 1 });
+  assert.equal(found?.unique, true);
+  assert.deepEqual(found?.partialFilterExpression, { 'signIn.email': { $type: 'string' } });
+  const saved = await collection.find().sort({ _id: 1 }).toArray();
+  await runIndexes(database);
+  await runIndexes(database);
+  assert.deepEqual(await collection.indexes(), indexes);
+  assert.ok(isDeepStrictEqual(await collection.find().sort({ _id: 1 }).toArray(), saved), 'Indexsteget ändrade kontona.');
+});
+
+for (const conflict of ['duplicates', 'filter'] as const) {
+  test(`indexkommandot bevarar inloggningsuppgifter vid konflikt (${conflict === 'duplicates' ? 'dubbletter' : 'annat filter'})`, async () => {
+    const name = `storageviewr_2b_email_${conflict}`;
+    const collection = client.db(name).collection('users');
+    const signIn = { email: 'lager@example.test', emailVerifiedAt: new Date(), passwordHash: await hashLoginPassword(randomBytes(24).toString('base64url')) };
+    if (conflict === 'filter') {
+      await collection.createIndex(signInEmailIndex.keys, {
+        ...signInEmailIndex.options, partialFilterExpression: { 'signIn.email': { $exists: true } },
+      });
+    }
+    await collection.insertOne({ active: true, signIn });
+    if (conflict === 'duplicates') await collection.insertOne({ active: false, signIn });
+    const indexes = await collection.indexes();
+    const saved = await collection.find().sort({ _id: 1 }).toArray();
+    await assert.rejects(runIndexes(name), conflict === 'duplicates'
+      ? /dubbletter hindrar .*inloggningsindexet/ : /oförenlig indexdefinition hindrar .*inloggningsindexet/);
+    assert.deepEqual(await collection.indexes(), indexes);
+    assert.ok(isDeepStrictEqual(await collection.find().sort({ _id: 1 }).toArray(), saved), 'Konflikten ändrade kontona.');
+  });
+}
 
 test('samtidig och upprepad initiering återanvänder anslutningslöfte, anslutning och modeller', async () => {
   await closeDatabase();

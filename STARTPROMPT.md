@@ -1,5 +1,7 @@
 # Startuppdrag för Codex · StorageViewr 2.0
 
+Detta är den historiska prompten för etapp 1. Använd projektplanen och fortsättningsprompten för aktuellt uppdrag. [Projektplan](docs/ROADMAP.md) · [Fortsättning](FORTSATTNING.md)
+
 Agera som ansvarig utvecklare för första leveransen av StorageViewr 2.0. Bygg, kör, testa och dokumentera en fungerande svensk inventeringsdemo i det nya v2-projektet. Leverera kod och verifierbara resultat. Arbeta självständigt genom etapp 1 och stanna där. Svara på svenska.
 
 ## 1. Kontrollera mål och underlag
