@@ -1,16 +1,10 @@
-# Startpunkt efter 2C.2 · lokal prövning i etapp 2D
+# Efter 2E · pilotansökan och godkännande i 2F
 
-2D gäller lokal serververifiering mot ett fiktivt V2-konto. Om kod och testbevis redan finns i arbetskopian, granska dem mot prompten och behåll det som är verifierat. [Självständig V2](docs/decisions/0004-sjalvstandig-v2.md) · [Credentials](docs/decisions/0003-inloggning-med-e-post-och-losenord.md) · [ID01](docs/FEATURES.md#id01) · [ID02](docs/FEATURES.md#id02) · [Testbevis för 2D](docs/PARITY.md#etapp-2d--inloggning-mot-befintligt-konto)
+2E dokumenterar pilotbeslutet och prövar första tilldelning av verifierad e-postadress till ett befintligt V2-konto med simulerad identifiering och inkorgskontroll. 2D:s Auth.js Credentials och 2C:s sessionskedja används vid efterföljande inloggning. Pilotflöde, verklig adressverifiering och publik kontoaktivering ligger före pilotstart. [Pilotbeslut 0005](docs/decisions/0005-pilotgodkannande-och-forsta-inloggningsadress.md) · [ID01](docs/FEATURES.md#id01) · [START01](docs/FEATURES.md#start01) · [Testbevis för 2E](docs/PARITY.md#etapp-2e--lokal-tilldelning)
 
-## Kopierbar prompt för 2D
+## Föreslagen avgränsning för 2F
 
-> Arbeta enbart i StorageViewrV2. Läs AGENTS.md, teknikbeslut 0002–0004 och ID01 och ID02 i docs/FEATURES.md samt deras testbevis i docs/PARITY.md. Kontrollera aktuell kod och bevara andras arbete. Leverera eller verifiera en isolerad lokal prövning av Auth.js Credentials med e-post och ett nytt Argon2id-hashat lösenord för en fiktiv, i förväg skapad intern V2-användare.
->
-> Bevara 2C:s sessionskedja. Läs kontots generation i samma underlag som hashen. Prova okänt eller inaktivt konto, återkallelse och lösenordsbyte medan verifieringen är pausad samt olika rättigheter i två företag och nekad åtkomst i ett tredje. Använd V2:s egna testkonton och lokala replika. Avgränsa V1-hashar, kontolänkar och konverteringar samt publik inloggning, registrering, återställning, e-posttjänst och utrullning från prövningen. Kör `npm run hooks:status` och `npm run verify`, redovisa faktiska resultat och stanna efter 2D.
-
-## Senare avgränsning efter granskad 2D
-
-Besluta vem som får tilldela en verifierad inloggningsadress till ett befintligt V2-konto. Efter beslut kan serverflödet prövas lokalt med fiktiva uppgifter, inklusive upptagen adress, otillåten tilldelning och återanvänt verifieringsbevis. Publik aktivering och kontoåterställning är egna uppdrag.
+> Utgå från beslut 0005 och avgränsa en lokal prövning av pilotansökan och pilotansvarigs godkännande. Beskriv hur pilotansvarig får sin uppgift, hur godkännandet binds till rätt person och hur väntande, avslagen, godkänd och återkallad ansökan hanteras. Visa med fiktiva data att ansökan och godkännande i sig lämnar kontots inloggningsuppgifter och företagsmedlemskap orörda. Lägg själva företagsstarten, utskick och publik aktivering i senare uppdrag.
 
 ## Mall för senare uppdrag
 

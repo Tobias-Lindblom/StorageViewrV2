@@ -106,7 +106,7 @@ $env:MONGODB_DB = 'storageviewr_2b_example'
 npm.cmd run db:indexes -- --database storageviewr_2b_example
 ```
 
-Kommandot skapar saknade samlingar och verifierar medlemsindexet, sessionsindexen och det partiella unika indexet för inloggningsadresser. En upprepad körning bevarar poster och andra index. Om dubbletter eller en oförenlig indexdefinition blockerar steget ger kommandot felkod. Granska den valda testdatabasens poster och index innan du försöker igen. Ingen automatisk rensning görs.
+Kommandot skapar saknade samlingar och verifierar medlemsindexet, sessionsindexen, det partiella unika indexet för inloggningsadresser samt tilldelningsbevisens digest- och utgångsindex. En upprepad körning bevarar poster och andra index. Om dubbletter eller en oförenlig indexdefinition blockerar steget ger kommandot felkod. Granska den valda testdatabasens poster och index innan du försöker igen.
 
 ## Serverns sessionskedja i etapp 2C
 
@@ -132,6 +132,10 @@ Om en utloggning svarar med HTTP 503 gick serverns återkallelse inte att bekrä
 `npm.cmd run test:auth` kör även providern `existing-account` med riktiga Argon2id-jämförelser, CSRF, cookies och den skyddade provrutten. Följ fallen för normaliserad adress, företagsroller, återkallelse och atomiskt lösenordsbyte. Vid en fördröjd inloggning kan försöket registreras på den generation vars hash verifierades. Den generationen ger 401 efter återkallelsen. Ett nytt giltigt försök får den aktuella generationen.
 
 Om provet ger HTTP 401 med `CredentialsSignin` avvisades inloggningsuppgifterna. HTTP 503 med `SESSION_UNAVAILABLE` betyder att kontrollen eller registreringen tillfälligt misslyckades. En befintlig cookie kan användas vid omförsök. Vid modulfel vid start, kontrollera Node enligt `.nvmrc` och kör `npm ci`. `argon2` laddar en plattformsspecifik binär på servern. På Windows använder prövningen paketets förbyggda x64-binär. Testköraren skapar fiktiva adresser och lösenord automatiskt. Providern finns endast i den separat byggda testappen. [Teknikbeslut](docs/decisions/0003-inloggning-med-e-post-och-losenord.md) · [Testbevis för 2D](docs/PARITY.md#etapp-2d--inloggning-mot-befintligt-konto)
+
+## Första tilldelning av inloggningsadress i 2E
+
+Kör `npm.cmd run test:db` följt av `npm.cmd run test:auth` med MongoDB Community tillgängligt enligt ovan. Sök efter **första tilldelningen bevarar V2-kontot** i testutskriften. Testet börjar med ett fiktivt konto utan inloggningsuppgifter, simulerar identifiering och inkorgskontroll, använder serverfunktionen och gör därefter en riktig Auth.js-inloggning med befintligt medlemskap. Pilotprocessen finns som dokumenterat produktbeslut. [Pilotbeslut](docs/decisions/0005-pilotgodkannande-och-forsta-inloggningsadress.md) · [Testbevis för 2E](docs/PARITY.md#etapp-2e--lokal-tilldelning)
 
 ## Skärmbilder
 

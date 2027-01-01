@@ -38,7 +38,11 @@ Det första beviset på att vi bygger rätt produkt är att en person kan gå fr
 
 **Etapp 2C.2 · Självständig V2.** V2 börjar med en egen tom verksamhetsdatabas, konton och identifierare. V1 kan vägleda arbetsflöden och testidéer. START01 beskriver en första verifierad lagerstart från tom databas. MIG01 utgår genom beslutet. [Teknikbeslut 0004](decisions/0004-sjalvstandig-v2.md) · [START01](FEATURES.md#start01)
 
-**Etapp 2D · Lokal inloggning mot befintligt V2-konto.** Auth.js Credentials med Argon2id kopplar förhandsverifierad e-post och lösenord för ett fiktivt, i förväg skapat V2-konto till 2C:s sessionskedja. Den isolerade lokala testappen provar aktuell företagsroll, återkallelse och atomiskt lösenordsbyte under pågående inloggning. Huvudappen har fortsatt ingen publikt monterad inloggning. Utgå från den kod och de bevis som redan finns vid fortsatt granskning. Aktivering av verkliga adresser, inbjudningar, återställning och driftstart är separata uppdrag. [Avgränsad startprompt](../FORTSATTNING.md) · [Teknikbeslut 0003](decisions/0003-inloggning-med-e-post-och-losenord.md) · [Testbevis för 2D](PARITY.md#etapp-2d--inloggning-mot-befintligt-konto)
+**Etapp 2D · Lokal inloggning mot befintligt V2-konto.** Auth.js Credentials med Argon2id kopplar förhandsverifierad e-post och lösenord för ett fiktivt, i förväg skapat V2-konto till 2C:s sessionskedja. Den isolerade lokala testappen provar aktuell företagsroll, återkallelse och atomiskt lösenordsbyte under pågående inloggning. Huvudappen har fortsatt ingen publikt monterad inloggning. [Teknikbeslut 0003](decisions/0003-inloggning-med-e-post-och-losenord.md) · [Testbevis för 2D](PARITY.md#etapp-2d--inloggning-mot-befintligt-konto)
+
+**Etapp 2E · Pilotbeslut och första adresstilldelning.** Pilotansvarig godkänner sökanden. Den godkända personen verifierar sin identitet och skapar själv ett företag där V2 gör personen till första Administratör och atomärt förbrukar godkännandet. Den lokala prövningen i 2E gäller enbart första adresstilldelning till ett befintligt konto med simulerad identifiering och inkorgskontroll. [Pilotbeslut 0005](decisions/0005-pilotgodkannande-och-forsta-inloggningsadress.md) · [Testbevis för 2E](PARITY.md#etapp-2e--lokal-tilldelning)
+
+**Nästa avgränsning · 2F.** Avgränsa och pröva pilotansökan och pilotansvarigs godkännande med fiktiva uppgifter. Företagsstart, publik kontoaktivering, inbjudningar, återställning och driftstart ligger i egna framtida uppdrag. [Fortsättning](../FORTSATTNING.md)
 
 **Godkännande 2.** Två företag får ha samma platskod. En användare får aldrig se det andra företagets data. Kontrollera direktanrop, rollbyte, företagsbyte och återkallad session. Bekräfta att känsliga fält aldrig skickas till personal.
 
@@ -70,7 +74,7 @@ Det första beviset på att vi bygger rätt produkt är att en person kan gå fr
 
 **Mät arbetstiden.** Mät från en bekräftad räkning tills nästa plats kan räknas. Följ även fel, omräkningar och osäkra sparningar. Jämför med befintligt flöde i likvärdiga förhållanden. Lokal webbläsartid räcker inte för ett påstående om mobil prestanda.
 
-**Öva förstagångsstarten.** Kör START01 mot en tom V2-databas. Prova säker start av första administratören, skapa företag, personal, lager, platser och produkter, skriv ut V2-etiketter och genomför första fulla fysiska inventering per relevant lager. Stäm av kvitto, historik och startsaldon per placering och totalt efter signerat avslut. [Acceptansprov START01](FEATURES.md#start01)
+**Öva förstagångsstarten.** Kör START01 mot en tom V2-databas. Prova att den godkända, verifierade personen skapar företaget och blir första Administratör när godkännandet förbrukas. Bjud sedan in personal, skapa lager, platser och produkter, skriv ut V2-etiketter och genomför första fulla fysiska inventering per relevant lager. Stäm av kvitto, historik och startsaldon per placering och totalt efter signerat avslut. [Acceptansprov START01](FEATURES.md#start01)
 
 **Driftsäkerhet före start.** Driftansvarig övar säkerhetskopiering och återläsning i separat miljö och prövar åtkomstkontroll, kvitton och saldon efter återställning. Produktägaren och verksamhetsansvarig beslutar om åtkomst till V1-historik, signaturer, rapporter och retention. Driftansvarig verifierar faktisk åtkomst och återställningsmöjlighet inför arkivbeslut. V1 lämnas orörd under tiden.
 

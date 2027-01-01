@@ -8,6 +8,7 @@ import mongoose, { Types } from 'mongoose';
 import type { UpdateQuery } from 'mongoose';
 import { DatabaseConfigurationError } from '../../src/infrastructure/database/config.ts';
 import { closeDatabase, connectDatabase, DatabaseError } from '../../src/infrastructure/database/connection.ts';
+import { getFirstSignInProofs } from '../../src/modules/identity/first-sign-in.ts';
 import { hashLoginPassword } from '../../src/modules/identity/password.ts';
 import { getUserModel, signInEmailIndex } from '../../src/modules/identity/user.ts';
 import { lookupActiveMembership } from '../../src/modules/organizations/lookup-membership.ts';
@@ -239,7 +240,7 @@ test('indexkommandot skapar samlingar och verifierar unikt index i rätt fältor
   const first = await runIndexes(name);
   assert.match(first.stdout, /medlemsindexet är verifierade/);
   const names = (await db.listCollections({}, { nameOnly: true }).toArray()).map(({ name }) => name).sort();
-  assert.deepEqual(names, ['memberships', 'organizations', 'session_grants', 'users']);
+  assert.deepEqual(names, ['first_sign_in_proofs', 'memberships', 'organizations', 'session_grants', 'users']);
   const memberships = db.collection('memberships');
   const found = (await memberships.indexes()).find(({ name }) => name === membershipIndex.options.name);
   assert.deepEqual(Object.entries(found?.key ?? {}), [['organizationId', 1], ['userId', 1]]);
@@ -252,6 +253,31 @@ test('indexkommandot skapar samlingar och verifierar unikt index i rätt fältor
   await runIndexes(name);
   assert.deepEqual(await memberships.find().toArray(), before);
   assert.deepEqual(await memberships.indexes(), indexes);
+});
+
+test('bevisindex skyddar unik digest och bevarar bevis och index vid omkörning', async () => {
+  const proofs = getFirstSignInProofs(await connectDatabase());
+  const indexes = await proofs.indexes();
+  const digest = indexes.find(({ name }) => name === 'unique_first_sign_in_proof_digest');
+  const expiry = indexes.find(({ name }) => name === 'first_sign_in_proofs_expiry');
+  assert.deepEqual(digest?.key, { proofDigest: 1 });
+  assert.equal(digest?.unique, true);
+  assert.deepEqual(expiry?.key, { expiresAt: 1 });
+  assert.equal(expiry?.expireAfterSeconds, 0);
+
+  const verifiedAt = new Date();
+  const proof = {
+    _id: new Types.ObjectId(), userId: new Types.ObjectId(), sessionVersion: 0,
+    purpose: 'first-sign-in' as const, email: 'lager@example.test', verifiedAt,
+    expiresAt: new Date(verifiedAt.getTime() + 600000), revokedAt: null, consumedAt: null,
+    contextDigest: randomBytes(32).toString('hex'), proofDigest: randomBytes(32).toString('hex'),
+  };
+  await proofs.insertOne(proof);
+  await assert.rejects(proofs.insertOne({ ...proof, _id: new Types.ObjectId() }), { code: 11000 });
+  await runIndexes(database);
+  await runIndexes(database);
+  assert.deepEqual(await proofs.indexes(), indexes);
+  assert.ok(isDeepStrictEqual(await proofs.findOne({ _id: proof._id }), proof), 'Indexsteget ändrade beviset.');
 });
 
 test('indexkommandot avvisar fel mål och bevarar dubbletter som hindrar indexet', async () => {

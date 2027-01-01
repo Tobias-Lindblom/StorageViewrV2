@@ -2,12 +2,13 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Collection } from 'mongoose';
 import { readDatabaseConfig, DatabaseConfigurationError } from '../src/infrastructure/database/config.ts';
 import { connectDatabase, closeDatabase, DatabaseError } from '../src/infrastructure/database/connection.ts';
+import { firstSignInProofIndexes, getFirstSignInProofs } from '../src/modules/identity/first-sign-in.ts';
 import { getUserModel, signInEmailIndex } from '../src/modules/identity/user.ts';
 import { getSessionGrantModel, sessionGrantIndexes } from '../src/modules/identity/session-grant.ts';
 import { getOrganizationModels, membershipIndex } from '../src/modules/organizations/models.ts';
 
 async function ensureIndex(
-  collection: Collection,
+  collection: Pick<Collection, 'createIndex' | 'indexes'>,
   keys: Record<string, 1>,
   options: { name: string; unique?: boolean; expireAfterSeconds?: number; partialFilterExpression?: Record<string, unknown> },
 ) {
@@ -35,20 +36,22 @@ async function main() {
   const connection = await connectDatabase();
   const User = getUserModel(connection);
   const SessionGrant = getSessionGrantModel(connection);
+  const firstSignInProofs = getFirstSignInProofs(connection);
   const { Organization, Membership } = getOrganizationModels(connection);
   try {
     await ensureIndex(Membership.collection, membershipIndex.keys, membershipIndex.options);
     for (const { keys, options } of sessionGrantIndexes) await ensureIndex(SessionGrant.collection, keys, options);
     await ensureIndex(User.collection, signInEmailIndex.keys, signInEmailIndex.options);
+    for (const { keys, options } of firstSignInProofIndexes) await ensureIndex(firstSignInProofs, keys, options);
     await Organization.createCollection();
-    console.log('Samlingar och det unika medlemsindexet är verifierade. Sessionsindexen och inloggningsindexet är verifierade.');
+    console.log('Samlingar och det unika medlemsindexet är verifierade. Sessionsindexen, inloggningsindexet och bevisindexen är verifierade.');
   } catch (error) {
     const code = error instanceof Error && 'code' in error ? error.code : undefined;
     if (code === 11000) {
-      throw new DatabaseError('Befintliga dubbletter hindrar medlemsindexet, sessionsindexen eller inloggningsindexet. Granska dubbletterna innan du kör kommandot igen.');
+      throw new DatabaseError('Befintliga dubbletter hindrar medlemsindexet, sessionsindexen, inloggningsindexet eller bevisindexen. Granska dubbletterna innan du kör kommandot igen.');
     }
     if (code === 85 || code === 86 || (error instanceof Error && error.message === 'incompatible-index')) {
-      throw new DatabaseError('En oförenlig indexdefinition hindrar medlemsindexet, sessionsindexen eller inloggningsindexet. Granska befintliga index innan du kör kommandot igen.');
+      throw new DatabaseError('En oförenlig indexdefinition hindrar medlemsindexet, sessionsindexen, inloggningsindexet eller bevisindexen. Granska befintliga index innan du kör kommandot igen.');
     }
     throw new DatabaseError('Det gick inte att skapa eller verifiera databasens index. Kontrollera databasens behörigheter och tillgänglighet.');
   }

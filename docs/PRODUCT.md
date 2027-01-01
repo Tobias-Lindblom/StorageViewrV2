@@ -4,7 +4,9 @@ Målet är att en ny medarbetare ska kunna verifiera rätt plats, räkna, få et
 
 ## Ett nytt företag börjar från tomt läge
 
-V2 har en egen verksamhetsdatabas. Första administratören utses genom ett godkänt förfarande och upprättar nytt företag, personalmedlemskap, lager, platser och produkter. Produktregistret kan fyllas manuellt eller med ordinarie CSV-import. Administratören skriver ut nya V2-etiketter, upprättar placeringar och leder första fulla fysiska inventeringen per relevant lager. Signering och avstämning etablerar startsaldo och spårbar historik. Visa guidade startsteg tills baslinjen finns.
+V2 har en egen verksamhetsdatabas. Den planerade pilotstarten börjar med att pilotansvarig godkänner en sökande. Personen verifierar sin identitet och skapar själv ett företag med sitt befintliga eller nyaktiverade V2-konto. V2 gör personen till första Administratör i företaget och förbrukar godkännandet atomärt. Ett godkännande gäller ett företag en gång. Kontoinnehavaren väljer lösenord och administratörsrätten följer av den lyckade företagsstarten. [Pilotbeslut](decisions/0005-pilotgodkannande-och-forsta-inloggningsadress.md)
+
+Den första administratören bjuder in kollegor, skapar lager och platser och registrerar produkter manuellt eller via ordinarie CSV-import. Administratören skriver ut V2-etiketter, upprättar placeringar och leder första fulla fysiska inventeringen per relevant lager. Signering och avstämning etablerar startsaldo och spårbar historik. Visa guidade startsteg tills baslinjen finns.
 
 V1:s arbetsflöden och produktvyer kan användas som skrivskyddade referenser. Produkter, länkar, etiketter, lösenord, sessioner och historik hanteras självständigt i V2. Produktägaren och verksamhetsansvarig fastställer tillsammans med driftansvarig hur tidigare V1-historik, signaturer och rapporter ska vara åtkomliga inför drift. [Beslut om självständig V2](decisions/0004-sjalvstandig-v2.md) · [Funktionell kravspecifikation](FEATURES.md) · [Förstagångsstart](FEATURES.md#start01)
 
@@ -24,6 +26,8 @@ V1:s arbetsflöden och produktvyer kan användas som skrivskyddade referenser. P
 | Växla mellan Administration och Lagerarbete | Nej | Ja |
 
 **Roll** gäller per företag. **Arbetsläge** styr gränssnittet. Läget Lagerarbete använder samma begränsade data och komponenter för båda rollerna. Administratören behåller sin roll. Återställ till tillåtet läge vid medlemsbyte. Låt aldrig en gammal flik eller förvald inställning ge rättigheter.
+
+Pilotansvarig är en separat uppgift i pilotprocessen. Personal och Administratör är de två företagsrollerna. En som är Personal i A kan godkännas för att skapa B och bli Administratör där. A påverkas inte. En kollega kan gå med genom företagets inbjudan utan en egen pilotansökan. E-postverifiering, företagsstart och medlemskap prövas var för sig. [ID01](FEATURES.md#id01) · [START01](FEATURES.md#start01)
 
 ## Huvudflöden
 

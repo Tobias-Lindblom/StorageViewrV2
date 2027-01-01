@@ -49,7 +49,7 @@ Planerade V2-etiketter får stabila V2-identifierare skilda från platsens visad
 | `src/modules/identity/user.ts` | `User` har stabilt MongoDB-`_id`, explicit aktiv status, sessionsgeneration och ett valfritt dokument för inloggningsuppgifter. |
 | `src/modules/organizations/models.ts` | `Organization` har `_id`, validerat namn och aktiv status. `Membership` har obligatoriska `organizationId` och `userId`, aktiv status och rollen `staff` eller `admin`. Det unika indexet gäller paret även när medlemskapet är inaktivt. |
 | `src/modules/organizations/lookup-membership.ts` | Läser ett aktuellt medlemskap för den verifierade aktörens id och valt företag. Returnerar `{ userId, organizationId, role }` för tre aktiva poster. |
-| `scripts/db-indexes.ts` | Skapar och verifierar samlingar samt medlems-, sessions- och inloggningsindex vid uttrycklig körning mot en lokal testdatabas med prefixet `storageviewr_2b_`. |
+| `scripts/db-indexes.ts` | Skapar och verifierar samlingar samt medlems-, sessions-, inloggnings- och bevisindex vid uttrycklig körning mot en lokal testdatabas med prefixet `storageviewr_2b_`. |
 | `scripts/run-db-tests.mjs` och `tests/integration/database.test.ts` | Startar och stänger en egen MongoDB-replika, kör huvudprojektets indexkommando och prövar de beständiga reglerna. |
 
 Uppslaget validerar båda id:n innan anslutning och avgränsar medlemsfrågan till användar- och företagsparet. Det läser aktiv status på nytt varje gång, returnerar `null` vid nekad åtkomst och ger separata fel vid problem med konfiguration eller databas. Sessionskedjan tillhandahåller den betrodda aktören. Roll hämtas ur det aktuella medlemskapet och är frikopplad från presentationens arbetsläge.
@@ -79,6 +79,16 @@ Det partiella unika indexet `unique_sign_in_email` har nyckeln `signIn.email: 1`
 Inloggningsuppslaget läser aktiv status, adress, verifieringstid, hash, id och generation i samma databasläsning. Om återkallelse eller ett atomiskt hash- och generationsbyte sker efter läsningen kan det fördröjda försöket bara registrera den äldre generationen. Den ger 401 vid nästa skyddade anrop. Medlemskap och roll hämtas först när den skyddade begäran görs.
 
 Felaktiga uppgifter ger Auth.js generiska `CredentialsSignin` med HTTP 401 för testsuitens JSON-anrop. Auth.js v4 kan annars lägga ett kastat fel från providern i omdirigeringsadressen. `handleAuthRequest` fångar därför verifieringsfelet per begäran och ersätter Auth.js-svaret vid otillgänglig verifiering eller registrering. Det ger HTTP 503 `SESSION_UNAVAILABLE` utan `Set-Cookie`. Svaren använder `Cache-Control: private, no-store`. Båda provproviderna monteras bara i testappen. [Beslut och avgränsning](decisions/0003-inloggning-med-e-post-och-losenord.md)
+
+## Första tilldelningen av inloggningsadress
+
+`src/modules/identity/first-sign-in.ts` är en serverfunktion för V2:s betrodda identitetstjänst. Testkoden simulerar den tidigare identifieringen av kontoinnehavaren och en genomförd inkorgskontroll. Den skapar en slumpad serverkontext och en separat slumpad engångskod. Databasen får bara SHA-256-digest av de två värdena. Begärans fält är adress, lösenord och adressbevis. Funktionen härleder kontots MongoDB-id från den sparade bindningen. Klienten får aldrig välja konto, roll, generation eller verifieringstid. Funktionen är fristående från pilotgodkännande och företagsmedlemskap.
+
+`first_sign_in_proofs` binder digestvärdena till ändamålet första tilldelning, kontots id, generation, den normaliserade adressen och serverns verifieringstid. Beviset gäller i högst tio minuter. Ett unikt digestindex förhindrar dubbletter och ett TTL-index möjliggör städning. Skrivvillkoret kontrollerar MongoDB:s tid även när ett bevis ligger kvar. Hashning med befintliga Argon2id-parametrar sker före transaktionen. Transaktionen kontrollerar aktuellt aktivt konto, rätt generation och att hela `signIn` saknas. Den förbrukar beviset, sparar komplett `signIn` och höjer generationen tillsammans. `unique_sign_in_email` reserverar adressen även för inaktiva konton. [MongoDB-drivrutinens transaktioner](https://www.mongodb.com/docs/drivers/node/current/crud/transactions/)
+
+En lyckad tilldelning lämnar kontots id, medlemskap och andra kontons sessioner kvar. Förra generationen nekas i nästa skyddade anrop, även om en fördröjd inloggning registrerar en post med den generationen. En ny session kräver ordinarie inloggning via `existing-account`. Funktionen returnerar endast interna utfall. `denied` gäller olämpligt konto, indata eller bevis. `address-taken` gäller konflikten i adressindexet. `unavailable` betyder att ett tekniskt fel stoppade tilldelningen före en commit som kan ha lyckats. `unknown` används när commit inte kan bekräftas. Ett omförsök kan aldrig skriva över en slutförd tilldelning.
+
+Huvudappen exponerar ingen tilldelningsrutt. Publik aktivering behöver egen identifiering, verklig inkorgskontroll och en säker väg att visa utfallet efter ett avbrott. Företagsstartens krav dokumenteras separat. [Beslut 0005](decisions/0005-pilotgodkannande-och-forsta-inloggningsadress.md)
 
 ## Dataflöde efter första leveransen
 

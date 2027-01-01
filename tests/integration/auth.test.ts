@@ -9,6 +9,8 @@ import mongoose, { Types } from 'mongoose';
 import { decode } from 'next-auth/jwt';
 import { closeDatabase, connectDatabase } from '../../src/infrastructure/database/connection.ts';
 import { verifyExistingCredentials } from '../../src/modules/identity/credentials.ts';
+import { assignFirstSignIn, firstSignInProofLifetimeMs, firstSignInPurpose } from '../../src/modules/identity/first-sign-in.ts';
+import type { FirstSignInProof } from '../../src/modules/identity/first-sign-in.ts';
 import { hashLoginPassword, verifyLoginPassword } from '../../src/modules/identity/password.ts';
 import { getSessionGrantModel } from '../../src/modules/identity/session-grant.ts';
 import { revokeAllSessions } from '../../src/modules/identity/sessions.ts';
@@ -34,6 +36,7 @@ const organizations = db.collection('organizations');
 const grants = db.collection('session_grants');
 const latches = db.collection<{ _id: Types.ObjectId; state: string }>('auth_test_latches');
 const credentialLatches = db.collection('auth_test_credential_latches');
+const firstSignInProofs = db.collection<FirstSignInProof>('first_sign_in_proofs');
 const privateLogValues = new Set([secret]);
 let app: Awaited<ReturnType<typeof startApp>>;
 
@@ -57,7 +60,7 @@ after(async () => {
 
 function assertPrivateLogs(log: string) {
   assert.ok(!Array.from(privateLogValues).some((value) => log.includes(value)), 'Appserverns logg innehåller privata uppgifter.');
-  assert.ok(!/sessionDigest|sessionVersion|passwordDigest|passwordHash|next-auth\.session-token=/u.test(log),
+  assert.ok(!/sessionDigest|sessionVersion|passwordDigest|passwordHash|contextDigest|proofDigest|next-auth\.session-token=/u.test(log),
     'Appserverns logg innehåller interna uppgifter.');
 }
 
@@ -788,4 +791,353 @@ test('Credentials returnerar generiskt 503 vid kontoläsning eller registrering 
   await assertPasswordLogin(await fresh.loginWithPassword(actor.credentials), fresh);
   await assertCompany(fresh, actor.a, 'admin');
   assert.equal(await grants.countDocuments({ userId: actor.userId }), 2);
+});
+
+// Only this suite simulates prior identification and completed mailbox verification.
+async function issueFirstSignInProof(userId: Types.ObjectId, { email = fictitiousEmail(), sessionVersion = 0 } = {}) {
+  const context = randomBytes(32).toString('base64url');
+  const proof = randomBytes(32).toString('base64url');
+  const password = ` ${randomBytes(24).toString('base64url')} å `;
+  for (const value of [email, context, proof, password, password.trim()]) privateLogValues.add(value);
+  const verifiedAt = new Date();
+  const record: FirstSignInProof = {
+    _id: new Types.ObjectId(),
+    userId, sessionVersion, purpose: firstSignInPurpose, email,
+    contextDigest: createHash('sha256').update(context).digest('hex'),
+    proofDigest: createHash('sha256').update(proof).digest('hex'),
+    verifiedAt, expiresAt: new Date(verifiedAt.getTime() + firstSignInProofLifetimeMs),
+    revokedAt: null, consumedAt: null,
+  };
+  await firstSignInProofs.insertOne(record);
+  return { context, input: { email, password, proof }, record };
+}
+
+type FirstSignInAttempt = Awaited<ReturnType<typeof issueFirstSignInProof>>;
+
+async function captureAssignment(attempt: FirstSignInAttempt) {
+  const account = await users.findOne({ _id: attempt.record.userId });
+  const proof = await firstSignInProofs.findOne({ _id: attempt.record._id });
+  assert.ok(proof, 'Beviset saknas i den isolerade databasen.');
+  return { account, proof };
+}
+
+async function assertUnchanged(attempt: FirstSignInAttempt, before: Awaited<ReturnType<typeof captureAssignment>>) {
+  assert.ok(isDeepStrictEqual(await captureAssignment(attempt), before), 'Ett nekat försök ändrade kontot eller beviset.');
+}
+
+async function assertAssigned(attempt: FirstSignInAttempt) {
+  const { account, proof } = await captureAssignment(attempt);
+  assert.ok(account && account._id.equals(attempt.record.userId));
+  assert.equal(account.sessionVersion, attempt.record.sessionVersion + 1);
+  const signIn = account.signIn as { email?: unknown; emailVerifiedAt?: unknown; passwordHash?: unknown } | undefined;
+  assert.ok(signIn && typeof signIn.passwordHash === 'string', 'Tilldelningen saknar komplett inloggningsunderlag.');
+  privateLogValues.add(signIn.passwordHash);
+  assert.ok(isDeepStrictEqual(Object.keys(signIn).sort(), ['email', 'emailVerifiedAt', 'passwordHash']));
+  assert.ok(signIn.email === attempt.record.email);
+  assert.ok(signIn.emailVerifiedAt instanceof Date && signIn.emailVerifiedAt.getTime() === attempt.record.verifiedAt.getTime());
+  assert.equal(await verifyLoginPassword(signIn.passwordHash, attempt.input.password), true);
+  assert.equal(await verifyLoginPassword(signIn.passwordHash, attempt.input.password.trim()), false);
+  assert.ok(proof.consumedAt instanceof Date, 'En lyckad tilldelning saknar beständig förbrukning.');
+  assert.ok(isDeepStrictEqual({ ...proof, consumedAt: null }, attempt.record), 'Tilldelningen ändrade övriga bevisfält.');
+}
+
+test('första tilldelningen bevarar V2-kontot och medlemskapen och fungerar via befintlig Auth.js-inloggning', async () => {
+  const actor = await fixture({ legacy: true });
+  const other = await fixture();
+  const { client: old } = await signIn(actor);
+  const { client: otherClient } = await signIn(other);
+  const attempt = await issueFirstSignInProof(actor.userId);
+  const original = await users.findOne({ _id: actor.userId });
+  const before = await memberships.find({ userId: actor.userId }).sort({ _id: 1 }).toArray();
+  const companyCount = await organizations.countDocuments();
+  const currentGrants = await grants.find({ userId: actor.userId }).toArray();
+  const fresh = new AuthClient(app.origin);
+  const { email, password } = attempt.input;
+  await assertCredentialsDenied(await fresh.loginWithPassword({ email, password }), fresh);
+  assert.equal(await assignFirstSignIn(attempt.context, { ...attempt.input, email: ` ${attempt.input.email.toUpperCase()} \n` }), 'assigned');
+  await assertAssigned(attempt);
+  const account = await users.findOne({ _id: actor.userId });
+  assert.ok(account && isDeepStrictEqual({ _id: account._id, active: account.active }, original));
+  assert.ok(isDeepStrictEqual(await memberships.find({ userId: actor.userId }).sort({ _id: 1 }).toArray(), before));
+  assert.equal(await organizations.countDocuments(), companyCount);
+  assert.ok(isDeepStrictEqual(await grants.find({ userId: actor.userId }).toArray(), currentGrants), 'Tilldelning utfärdade eller ändrade en session.');
+  await assertDenied(old, actor.a, 401);
+  await assertCompany(otherClient, other.a, 'admin');
+
+  const User = getUserModel(await connectDatabase());
+  assert.equal((await User.findById(actor.userId).lean().exec())?.signIn, undefined);
+  const selected = await User.findById(actor.userId).select('+signIn').orFail().exec();
+  assert.equal(selected.toJSON().signIn, undefined);
+  assert.equal(selected.toObject().signIn, undefined);
+  await assertCredentialsDenied(await fresh.loginWithPassword({ email, password: password.trim() }), fresh);
+  const token = await assertPasswordLogin(await fresh.loginWithPassword({ email, password }), fresh);
+  assert.equal(token.sub, actor.userId.toHexString());
+  assert.equal(token.sessionVersion, 1);
+  assert.equal(await grants.countDocuments({ userId: actor.userId, sessionVersion: 1 }), 1);
+  assert.equal(await grants.countDocuments({ userId: actor.userId }), 2);
+  await assertCompany(fresh, actor.a, 'admin', 'admin:read');
+  await assertCompany(fresh, actor.b, 'staff');
+  await assertDenied(fresh, actor.b, 403, 'admin:read');
+  await assertDenied(fresh, actor.c, 403);
+});
+
+test('första tilldelningen stoppar också en inloggning som redan verifierats i äldre generation', async () => {
+  const actor = await fixture();
+  const attempt = await issueFirstSignInProof(actor.userId);
+  await latches.insertOne({ _id: actor.userId, state: 'armed' });
+  const delayed = new AuthClient(app.origin);
+  const login = delayed.login(actor.credentials);
+  void login.catch(() => undefined);
+  try {
+    const deadline = Date.now() + 7000;
+    while (Date.now() < deadline && !await latches.findOne({ _id: actor.userId, state: 'verified' })) await pause(25);
+    assert.ok(await latches.findOne({ _id: actor.userId, state: 'verified' }), 'Den tidigare generationen lästes aldrig.');
+    assert.equal(await assignFirstSignIn(attempt.context, attempt.input), 'assigned');
+    assert.equal(await grants.countDocuments({ userId: actor.userId }), 0);
+  } finally {
+    await latches.updateOne({ _id: actor.userId }, { $set: { state: 'released' } });
+  }
+  assert.equal((await login).status, 200);
+  assert.equal((await getGrant(actor.userId)).sessionVersion, 0);
+  await assertDenied(delayed, actor.a, 401);
+  const fresh = new AuthClient(app.origin);
+  const { email, password } = attempt.input;
+  const token = await assertPasswordLogin(await fresh.loginWithPassword({ email, password }), fresh);
+  assert.equal(token.sessionVersion, 1);
+  await assertCompany(fresh, actor.a, 'admin');
+});
+
+test('tilldelning kräver rätt serverkontext och ger ingen företagsrätt åt ett konto utan medlemskap', async () => {
+  const accountOwner = await createActor();
+  const administrator = await fixture();
+  const { client: admin } = await signIn(administrator);
+  await assertCompany(admin, administrator.a, 'admin', 'admin:read');
+  const rightful = await issueFirstSignInProof(accountOwner.userId);
+  const other = await issueFirstSignInProof(administrator.userId);
+  const before = await captureAssignment(rightful);
+  const otherBefore = await captureAssignment(other);
+  const companyCount = await organizations.countDocuments();
+  const membershipCount = await memberships.countDocuments();
+  for (const [context, input] of [
+    [undefined, rightful.input],
+    [other.context, rightful.input],
+    [rightful.input.proof, rightful.input],
+    [rightful.context, { ...rightful.input, userId: administrator.userId.toHexString() }],
+    [undefined, { ...rightful.input, role: 'admin', verified: true, serverContext: rightful.context }],
+  ] as const) {
+    assert.equal(await assignFirstSignIn(context, input), 'denied');
+  }
+  await assertUnchanged(rightful, before);
+  await assertUnchanged(other, otherBefore);
+  assert.equal(await assignFirstSignIn(rightful.context, rightful.input), 'assigned');
+  await assertAssigned(rightful);
+  assert.equal(await grants.countDocuments({ userId: accountOwner.userId }), 0);
+  assert.equal(await memberships.countDocuments(), membershipCount);
+  assert.equal(await organizations.countDocuments(), companyCount);
+  const client = new AuthClient(app.origin);
+  const { email, password } = rightful.input;
+  await assertPasswordLogin(await client.loginWithPassword({ email, password }), client);
+  await assertDenied(client, administrator.a, 403);
+  await assertDenied(client, administrator.b, 403);
+});
+
+test('fel kod, adress, ändamål, utgångstid, återkallelse, tidigare förbrukning och äldre generation nekas', async () => {
+  const actor = await createActor();
+  const valid = await issueFirstSignInProof(actor.userId);
+  const original = await captureAssignment(valid);
+  for (const input of [
+    { ...valid.input, proof: randomBytes(32).toString('base64url') },
+    { ...valid.input, email: fictitiousEmail() },
+  ]) {
+    assert.equal(await assignFirstSignIn(valid.context, input), 'denied');
+    await assertUnchanged(valid, original);
+  }
+  const elapsed = new Date(Date.now() - 60000);
+  for (const patch of [
+    { purpose: 'recover-password' },
+    { verifiedAt: new Date(elapsed.getTime() - 60000), expiresAt: elapsed },
+    { expiresAt: new Date(Date.now() + 2 * firstSignInProofLifetimeMs) },
+    { revokedAt: new Date() },
+    { consumedAt: new Date() },
+    { sessionVersion: 1 },
+  ]) {
+    const attempt = await issueFirstSignInProof(actor.userId);
+    await db.collection('first_sign_in_proofs').updateOne({ _id: attempt.record._id }, { $set: patch });
+    const before = await captureAssignment(attempt);
+    assert.equal(await assignFirstSignIn(attempt.context, attempt.input), 'denied');
+    await assertUnchanged(attempt, before);
+  }
+  assert.equal(await grants.countDocuments({ userId: actor.userId }), 0);
+});
+
+test('ogiltiga indata, saknade och inaktiva konton, redan länkat underlag och ogiltig generation nekas', async () => {
+  const actor = await createActor();
+  const valid = await issueFirstSignInProof(actor.userId);
+  const original = await captureAssignment(valid);
+  for (const input of [
+    null, [], 'verifierad', 5,
+    { ...valid.input, email: { $ne: null } }, { ...valid.input, email: 'fel-adress' },
+    { ...valid.input, proof: { $ne: null } }, { ...valid.input, password: false },
+    { ...valid.input, password: '' }, { ...valid.input, password: 'a'.repeat(513) },
+  ]) {
+    assert.equal(await assignFirstSignIn(valid.context, input), 'denied');
+  }
+  await assertUnchanged(valid, original);
+  const missing = await issueFirstSignInProof(new Types.ObjectId());
+  const inactive = await issueFirstSignInProof((await createActor(false)).userId);
+  const linked = await issueFirstSignInProof((await passwordFixture()).userId, { sessionVersion: 4 });
+  for (const attempt of [missing, inactive, linked]) {
+    const before = await captureAssignment(attempt);
+    assert.equal(await assignFirstSignIn(attempt.context, attempt.input), 'denied');
+    await assertUnchanged(attempt, before);
+  }
+  for (const invalid of [-1, null, [0], '0', 0.1, Number.MAX_SAFE_INTEGER + 1, Number.MAX_SAFE_INTEGER]) {
+    await users.updateOne({ _id: actor.userId }, { $set: { sessionVersion: invalid } });
+    const attempt = await issueFirstSignInProof(actor.userId, {
+      sessionVersion: invalid === Number.MAX_SAFE_INTEGER ? invalid : 0,
+    });
+    const before = await captureAssignment(attempt);
+    assert.equal(await assignFirstSignIn(attempt.context, attempt.input), 'denied');
+    await assertUnchanged(attempt, before);
+  }
+  for (const signIn of [null, {}, { email: fictitiousEmail() }, [{ email: fictitiousEmail() }]]) {
+    await users.updateOne({ _id: actor.userId }, { $set: { sessionVersion: 0, signIn } });
+    const before = await captureAssignment(valid);
+    assert.equal(await assignFirstSignIn(valid.context, valid.input), 'denied');
+    await assertUnchanged(valid, before);
+  }
+});
+
+test('den unika inloggningsadressen är reserverad för både aktiva och inaktiva ägare', async () => {
+  for (const active of [true, false]) {
+    const owner = await passwordFixture({ active });
+    const actor = await createActor();
+    const attempt = await issueFirstSignInProof(actor.userId, { email: owner.credentials.email });
+    const before = await captureAssignment(attempt);
+    const original = await users.findOne({ _id: owner.userId });
+    assert.equal(await assignFirstSignIn(attempt.context, { ...attempt.input, email: ` ${owner.credentials.email.toUpperCase()} \t` }), 'address-taken');
+    await assertUnchanged(attempt, before);
+    assert.ok(isDeepStrictEqual(await users.findOne({ _id: owner.userId }), original), 'Adressens ägare ändrades.');
+    assert.equal(await grants.countDocuments({ userId: actor.userId }), 0);
+  }
+});
+
+async function afterAssignmentPreflight<T>(
+  t: import('node:test').TestContext,
+  attempts: FirstSignInAttempt[],
+  duringPause: () => Promise<T>,
+) {
+  const accounts = getUserModel(await connectDatabase()).collection;
+  const findOne = accounts.findOne.bind(accounts);
+  const ready = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let arrived = 0;
+  const spy = t.mock.method(accounts, 'findOne', async (...args: Parameters<typeof findOne>) => {
+    const snapshot = await findOne(...args);
+    if (!args[1]?.session) {
+      if (++arrived === attempts.length) ready.resolve();
+      await resume.promise;
+    }
+    return snapshot;
+  });
+  const results = Promise.all(attempts.map(({ context, input }) => assignFirstSignIn(context, input)));
+  const timeout = new Promise<boolean>((resolve) => {
+    AbortSignal.timeout(6000).addEventListener('abort', () => resolve(false), { once: true });
+  });
+  try {
+    const paused = await Promise.race([ready.promise.then(() => true), results.then(() => false), timeout]);
+    assert.equal(paused, true, 'Alla förkontroller ska nå kontrollpunkten.');
+    await duringPause();
+  } finally {
+    resume.resolve();
+    spy.mock.restore();
+  }
+  return results;
+}
+
+for (const conflict of ['same-proof', 'same-account', 'same-address'] as const) {
+  test(`samtidig första tilldelning har högst en effekt (${conflict})`, async (t) => {
+    const actor = await createActor();
+    const first = await issueFirstSignInProof(actor.userId);
+    const second = conflict === 'same-proof' ? first : await issueFirstSignInProof(
+      conflict === 'same-account' ? actor.userId : (await createActor()).userId,
+      conflict === 'same-address' ? { email: first.record.email } : {},
+    );
+    if (conflict === 'same-address') second.input.email = ` ${second.input.email.toUpperCase()} \t`;
+    const outcomes = await afterAssignmentPreflight(t, [first, second], async () => {});
+    assert.deepEqual(outcomes.toSorted(), conflict === 'same-address' ? ['address-taken', 'assigned'] : ['assigned', 'denied']);
+    const winner = outcomes[0] === 'assigned' ? first : second;
+    const loser = outcomes[0] === 'assigned' ? second : first;
+    await assertAssigned(winner);
+    const saved = await captureAssignment(loser);
+    if (conflict !== 'same-proof') assert.equal(saved.proof.consumedAt, null);
+    if (conflict === 'same-address') {
+      assert.equal(saved.account?.sessionVersion, 0);
+      assert.equal(Object.hasOwn(saved.account!, 'signIn'), false);
+    }
+    assert.equal(await grants.countDocuments({ userId: { $in: [first.record.userId, second.record.userId] } }), 0);
+  });
+}
+
+for (const change of ['inactive', 'generation', 'revoked-proof', 'expired-proof'] as const) {
+  test(`ändring efter förkontroll stoppar tilldelningen vid skrivning (${change})`, async (t) => {
+    const actor = await createActor();
+    const attempt = await issueFirstSignInProof(actor.userId);
+    const [outcome] = await afterAssignmentPreflight(t, [attempt], async () => {
+      if (change === 'inactive') await users.updateOne({ _id: actor.userId }, { $set: { active: false } });
+      if (change === 'generation') assert.equal(await revokeAllSessions(actor.userId.toHexString()), true);
+      if (change === 'revoked-proof') await firstSignInProofs.updateOne({ _id: attempt.record._id }, { $set: { revokedAt: new Date() } });
+      if (change === 'expired-proof') await firstSignInProofs.updateOne({ _id: attempt.record._id }, {
+        $set: { expiresAt: new Date(Date.now() - 1000) },
+      });
+    });
+    assert.equal(outcome, 'denied');
+    const saved = await captureAssignment(attempt);
+    assert.equal(saved.account?.sessionVersion, change === 'generation' ? 1 : 0);
+    assert.equal(Object.hasOwn(saved.account!, 'signIn'), false);
+    assert.equal(saved.proof.consumedAt, null);
+  });
+}
+
+test('ett skrivfel rullar tillbaka beviset, lämnar ett minimalt fel och tillåter ett nytt försök', async (t) => {
+  const attempt = await issueFirstSignInProof((await createActor()).userId);
+  const before = await captureAssignment(attempt);
+  const admin = mongo.db('admin');
+  const logs = [t.mock.method(console, 'error'), t.mock.method(console, 'warn'), t.mock.method(console, 'log')];
+  for (const errorCode of [2, 11000]) {
+    // The proof write is findAndModify. Fail the subsequent account update inside the transaction.
+    await admin.command({ configureFailPoint: 'failCommand', mode: { times: 1 },
+      data: { failCommands: ['update'], errorCode } });
+    try {
+      assert.equal(await assignFirstSignIn(attempt.context, attempt.input), 'unavailable');
+    } finally {
+      await admin.command({ configureFailPoint: 'failCommand', mode: 'off' });
+    }
+    await assertUnchanged(attempt, before);
+  }
+  assert.equal(await assignFirstSignIn(attempt.context, attempt.input), 'assigned');
+  await assertAssigned(attempt);
+  assert.ok(logs.every((spy) => spy.mock.callCount() === 0), 'Tilldelningen loggade interna uppgifter.');
+});
+
+test('tappat svar efter lyckad commit är okänt och ett omförsök kan aldrig skriva över inloggningen', async (t) => {
+  const attempt = await issueFirstSignInProof((await createActor()).userId);
+  const commitTransaction = mongoose.mongo.ClientSession.prototype.commitTransaction;
+  const spy = t.mock.method(mongoose.mongo.ClientSession.prototype, 'commitTransaction',
+    async function (this: InstanceType<typeof mongoose.mongo.ClientSession>) {
+      await commitTransaction.call(this);
+      throw new mongoose.mongo.MongoNetworkError('Det lokala provet tappade commitsvaret.');
+    });
+  try {
+    assert.equal(await assignFirstSignIn(attempt.context, attempt.input), 'unknown');
+  } finally {
+    spy.mock.restore();
+  }
+  await assertAssigned(attempt);
+  const saved = await captureAssignment(attempt);
+  const newPassword = randomBytes(24).toString('base64url');
+  privateLogValues.add(newPassword);
+  assert.equal(await assignFirstSignIn(attempt.context, { ...attempt.input, password: newPassword }), 'denied');
+  await assertUnchanged(attempt, saved);
+  assert.equal(await grants.countDocuments({ userId: attempt.record.userId }), 0);
 });

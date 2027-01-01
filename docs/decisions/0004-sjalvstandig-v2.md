@@ -16,6 +16,8 @@ En adapter eller fortsatt delning av V1:s datamodell skulle koppla V2:s utveckli
 
 ## Ansvar före drift
 
+För pilotens första administratör är produktbeslutet nu fattat i 0005. Kontroll av att pilotflödet, behörigheterna och driftförutsättningarna fungerar återstår. [Pilotgodkännande och första administratör](0005-pilotgodkannande-och-forsta-inloggningsadress.md#produktbeslut-för-piloten)
+
 Produktägaren och verksamhetsansvarig ska godkänna hur första administratören utses, vem som får åtkomst till tidigare historik, signaturer och rapporter samt V1:s lagringstid. Driftansvarig ska bekräfta att historiken faktiskt går att nå och återställa samt öva V2:s säkerhetskopiering och återläsning med dokumenterade återställningsmål. V1 lämnas orörd i väntan på ett arkivbeslut. Säkrat arkiv, avveckling och radering kräver egna beslut.
 
 Produktägaren och driftansvarig fastställer ett dokumenterat brytdatum och vilket system som ansvarar för verkligt lagerarbete före och efter brytet. Säkra oavslutat arbete, räkna fysiskt och stäm av innan V2 blir styrande. Samma lagerhändelse får bokföras i endast ett system. Vid fel efter första V2-skrivningen ska senare V2-händelser säkras och stämmas av innan en återgång kan godkännas. Återgången planeras med manuell avstämning. [Projektplan för pilot](../ROADMAP.md#5-etapp-7--pilot-övergång-och-återgång)
