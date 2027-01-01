@@ -19,6 +19,12 @@ Next.js och React ger ett gemensamt projekt för sidor, interaktion och lokala d
 
 Beroenden går från gränssnitt via modulens publika funktioner till domänregler. Injicera den lagringsfunktion som behövs. Inga databasimporter i klientkomponenter, inga korsvisa beroenden på andra modulers interna implementation. Lägg tester nära logiken när det underlättar. Undvik tomma mappar, stora samlingsfiler, globala tillståndsbibliotek och flera parallella ramverk utan konkret behov.
 
+## Lokal verifiering och Git-distribution
+
+`scripts/verify.mjs` håller samman `check`, produktionsbygge, Playwright och `test:integration`. Huvudbygget och webbläsarproven använder tomma värden för databas- och Auth.js-inställningar även om lokala `.env`-filer har värden. Integrationsköraren använder sina egna localhost-replikor och en separat Next.js-testapp. Playwright startar egna servrar på 3100 och 3101 och avbryter om en av portarna redan används.
+
+`.githooks/pre-push` startar `scripts/git-hooks.mjs` via npm. Hooken verifierar de referenser Git skickat in, kräver aktuell `HEAD` för grenändringar och kontrollerar arbetskatalog och index före och efter full verifiering. Aktivering sker uttryckligen per klon. GitHub lagrar Git-historiken. Planerad distribution sker via Vercels vanliga Git-integration när repot är anslutet och `main` vald som produktionsgren. [Teknikbeslut om verifiering och distribution](decisions/0002-lokal-verifiering-och-distribution.md)
+
 ## Teknikbeslut för etapp 2
 
 Produktägaren har valt MongoDB för datalagring, Mongoose för databasåtkomst, Auth.js för autentisering och Vercel för drift. Företagsbundna frågor, samtidiga flyttar och sessionsåterkallelse prövas i ett separat projekt med fiktiva data. [Teknikbeslut och verifiering](decisions/0001-databas-identitet-drift.md)

@@ -1,0 +1,8 @@
+#!/bin/sh
+
+if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+  printf '%s\n' 'Push avbruten. Git behöver Node.js och npm på PATH. Kontrollera .nvmrc och starta om Git-klienten.' >&2
+  exit 1
+fi
+
+exec npm run --silent hooks:pre-push

@@ -26,6 +26,6 @@ Gäller hela v2-projektet. Läs aktuell uppgift, berörda moduler och relevanta 
 
 ## Innan du lämnar en uppgift
 
-1. Kör relevanta kontroller från repot. Lägg till regressionstest för ändrade regler och fel, även när UI redan blockerar felet. Kör visuella och interaktiva kontroller vid UI-ändringar.
+1. Vid implementation ska Codex köra `npm run verify` före slutrapport och innan arbete rekommenderas för push. Utred och rätta fel inom uppdraget och kör sedan om hela verifieringen. Om miljön hindrar full kontroll ska det redovisas tydligt. Rekommendera aldrig en push som verifierad efter en ofullständig körning. Koppla inte bort hooken eller försvaga tester för att få godkänt resultat. Rena läsgranskningar och planering kräver ingen hel verifiering. Lägg till regressionstest för ändrade regler och fel, även när UI redan blockerar felet. Kör visuella och interaktiva kontroller vid UI-ändringar.
 2. Granska diffen, nya filer och beroenden. Uppdatera relevanta dokument och bevis i docs/PARITY.md. Markera endast uppfyllda krav. En demo bevisar ett gränssnitt, inte servergarantier.
 3. Rapportera på svenska vad som ändrats, hur det kan provas, exakta kommandon och utfall, kända begränsningar och nästa avgränsade uppgift. Skilj på körda tester och föreslagna tester. Fortsätt inte automatiskt till nästa etapp.

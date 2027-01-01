@@ -39,19 +39,39 @@ Om demosessionen har upphört rensas arbetsytans utkast och väntande kvitton i 
 
 Avsluta demosessionen i profilen för att rensa utkast och demodata och börja om på 12 av 20. När lokal lagring nekas kan utkast och väntande kvitton användas i den öppna arbetsytan och kan försvinna vid omladdning eller lägesbyte. Demokvitton och framsteg ligger i serverprocessens minne och försvinner vid omstart eller efter sex timmar. Temavalet sparas per testroll i webbläsaren.
 
-## Kontroller
+## Lokal verifiering före push
+
+Gör engångsinstallationen i varje klon efter att ha valt Node-versionen i `.nvmrc`. Använd Git for Windows i Windows. Se databasavsnittet nedan för `mongod`. OpenSSL behövs för TLS-provet. På Windows kan testköraren också hitta OpenSSL i Git for Windows.
 
 ```powershell
 npm.cmd ci
-npm.cmd run lint
-npm.cmd run typecheck
-npm.cmd test
-npm.cmd run build
 npx.cmd playwright install chromium
-npm.cmd run test:e2e
+npm.cmd run hooks:install
+npm.cmd run hooks:status
 ```
 
-Playwright provar det byggda projektet med och utan demoläge på port 3100 och 3101. CI installerar även de systembibliotek som Chromium behöver på Ubuntu. Den manuella provturen ovan går att köra i det lokala utvecklingsläget.
+På Linux installeras Chromium och dess nödvändiga systempaket vid uppsättningen. OpenSSL och MongoDB Community behöver också vara tillgängliga.
+
+```sh
+npm ci
+npx playwright install --with-deps chromium
+npm run hooks:install
+npm run hooks:status
+```
+
+Kör `npm.cmd run check` under utveckling eller `npm.cmd run verify` för en full kontroll före commit. På Linux används `npm`. Kör `npm ci` på nytt när låsfilen ändras. `npm run test:integration` kör bara databas- och sessionsproven. För att prova själva hooken mot ett temporärt lokalt Git-repo finns `npm run test:hooks`.
+
+| Kommando | Steg |
+|---|---|
+| `npm run check` | Lint, typkontroll och enhetstest |
+| `npm run test:integration` | Databas- och sessionstester |
+| `npm run verify` | `check`, produktionsbygge, Playwright och `test:integration` |
+
+När en commit är klar, kör `git push` från en ren arbetskopia. Hooken kör hela kedjan om pushen skapar eller uppdaterar en gren och släpper igenom pushen efter godkänt resultat. Kontrollera `git status` om hooken hittar ändringar. Om du skickar från en annan commit, checka ut den committen först. Playwright använder port 3100 och 3101 för bygget med respektive utan demo. Om en port är upptagen, identifiera processen och frigör porten innan du försöker igen.
+
+Git-klienten måste köra hooks och ha rätt `node`, `npm`, OpenSSL och `mongod` tillgängliga via `PATH` eller enligt verktygens alternativ nedan. `MONGOD_BIN` måste finnas i den miljö där Git körs. I Windows kan en omstart av VS Code behövas efter en PATH-ändring. Kontrollera verktygsversionerna och kör `npm.cmd run hooks:status` från projektroten vid problem.
+
+Vid konflikt med egna hooks, kontrollera `git config --show-origin --show-scope --get-all core.hooksPath` och `git rev-parse --git-path hooks`. Samordna de befintliga hookarna innan du väljer en gemensam katalog. För att återställa just projektets lokala installation kan du använda `git config --local --fixed-value --unset core.hooksPath .githooks`. Den tar endast bort det matchande lokala värdet. [Lokalt kontrollflöde och Vercel](docs/decisions/0002-lokal-verifiering-och-distribution.md)
 
 Etapp 1B verifierades lokalt med Node.js 26.15.1 och npm 11.21.3. Ren installation, lint, typkontroll och produktionsbygge slutfördes. Alla 5 enhetstester och 21 webbläsartester godkändes. De 8 nya regressionstesterna kördes först mot den tidigare demon och återskapade felen. [Funktions- och testmatris](docs/PARITY.md#etapp-1b--verifierade-regressionstester)
 
@@ -83,8 +103,6 @@ npm.cmd run db:indexes -- --database storageviewr_2b_example
 ```
 
 Kommandot skapar saknade samlingar och verifierar medlemsindexet och sessionsindexen. En upprepad körning bevarar poster och andra index. Om dubbletter eller en oförenlig indexdefinition blockerar steget ger kommandot felkod. Granska den valda testdatabasens poster och index innan du försöker igen. Ingen automatisk rensning görs.
-
-CI-jobbet `database` är separat från de befintliga kontrollerna. Det hämtar en versionslåst MongoDB-binär för Ubuntu 24.04, verifierar dess SHA-256 och startar samma testkörning utan tjänstekonton eller hemligheter. Lokalt utfall och status för GitHub Actions redovisas i [funktions- och testmatrisen](docs/PARITY.md#etapp-2b--databasgrund-i-huvudprojektet).
 
 ## Serverns sessionskedja i etapp 2C
 

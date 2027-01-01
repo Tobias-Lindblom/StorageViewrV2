@@ -97,7 +97,7 @@ Sessionsproven använder riktiga Auth.js-sessioner med fiktiva konton. Flytteste
 
 ID01 och ID02 är fortsatt öppna för produktionsappen. Sessions- och lageråtkomst återstår. De 7 fallen i 2A-experimentet hör till den tidigare separata körningen. De tre öppna fallen för flytt och kvitton finns i [arkitekturen](ARCHITECTURE.md#dataflöde-efter-första-leveransen).
 
-CI-konfigurationen har ett separat `database`-jobb. Den versionslåsta Ubuntu 24.04-artefakten för MongoDB 9.0.9 hämtades och dess SHA-256 verifierades lokalt. Jobbet har ingen genomförd GitHub Actions-körning i 2B. Körningen för utgångspunkten `c9553f7` hade status **misslyckad**, utan körda steg redovisade för `verify`. [Tidigare GitHub Actions-körning](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52821078397)
+CI-konfigurationen i 2B hade ett separat `database`-jobb. Den versionslåsta Ubuntu 24.04-artefakten för MongoDB 9.0.9 hämtades och dess SHA-256 verifierades lokalt. Jobbet hade ingen genomförd GitHub Actions-körning i 2B. Körningen för utgångspunkten `c9553f7` hade status **misslyckad**, utan körda steg redovisade för `verify`. [Tidigare GitHub Actions-körning](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52821078397)
 
 ### Uppföljning av medlemsuppdateringar
 
@@ -127,7 +127,7 @@ GitHub Actions rapporterade misslyckad körning för `4ba02ff`, med felstatus oc
 
 Lokal slutkontroll på Windows med Node.js 26.15.1 och npm 11.21.3. `npm.cmd ci`, `npm.cmd run lint`, `npm.cmd run typecheck` och `npm.cmd run build` godkändes. `npm.cmd test` gav 5 av 5 och `npm.cmd run test:e2e` gav 25 av 25. Huvudbygget och webbläsarproven kördes utan MongoDB-process, databasvariabler eller Auth.js-hemligheter. Playwright verifierade att Auth.js-providern och provrutten gav 404 i huvudbygget. `npm.cmd run test:db` gav 18 av 18 och `npm.cmd run test:auth` gav 13 av 13. Replikorna och den tillfälliga auth-byggkatalogen togs bort efter testen.
 
-`database` kör `test:auth` efter databastesterna med samma versionslåsta MongoDB-binär. CI för `6c2e56c` rapporterade felstatus för både `verify` och `database` utan redovisade steg. Ändringarna i 2C har ingen genomförd GitHub Actions-körning. [GitHub Actions-körning 52955226323](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52955226323)
+I 2C lades `test:auth` till efter databastesterna i jobbet `database`, med samma versionslåsta MongoDB-binär. CI för `6c2e56c` rapporterade felstatus för både `verify` och `database` utan redovisade steg. Ändringarna i 2C hade ingen genomförd GitHub Actions-körning när de verifierades lokalt. [GitHub Actions-körning 52955226323](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52955226323)
 
 ### Slutkontroll av etapp 2C
 
@@ -149,3 +149,21 @@ De ordinarie testfilerna användes som vanligt i huvudprojektet. Provfilerna skr
 Lokal slutkontroll med Node.js 26.15.1, npm 11.21.3 och Auth.js 4.24.15. `npm.cmd ci`, `npm.cmd run lint`, `npm.cmd run typecheck` och `npm.cmd run build` godkändes. `npm.cmd test` gav 5 av 5, `npm.cmd run test:e2e` gav 25 av 25, `npm.cmd run test:db` gav 18 av 18 och `npm.cmd run test:auth` gav 15 av 15. Huvudbygget och webbläsarproven kördes utan Auth.js-hemligheter eller databasinställningar.
 
 GitHub Actions visade felstatus för både `verify` och `database` för `fb32fa3`, utan redovisade jobbsteg. Uppföljningen är verifierad lokalt. Det finns ännu ingen GitHub Actions-körning för ändringarna. [GitHub Actions-körning 52958880808](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52958880808)
+
+## Etapp 2C.1 · verifiering före push
+
+Kontrollerna körs lokalt enligt produktägarens beslut. `npm run verify` är samma kedja på utvecklardatorn som i pre-push-hooken. Testpushar riktas till ett temporärt lokalt bare-repo. [Teknikbeslut](decisions/0002-lokal-verifiering-och-distribution.md)
+
+Windows verifierades med Git for Windows 2.56.1, Node.js 26.15.1, npm 11.21.3 och MongoDB Community 9.0.9. `npm run check` passerade dessutom på den installerade Node.js 24.24.0 med npm 11.21.3. Linux är oprövat eftersom datorn saknar en installerad WSL-distribution. Den aktuella Windows-klonen aktiverade `.githooks` via lokal Git-konfiguration. Både index och arbetsfil har LF för `pre-push` och Git-indexet visar `100755`.
+
+`npm run test:hooks` gav 4 av 4. Fallen använder riktiga lokala pushar med ett simulerat verifieringskommando. De täcker ny klon, upprepad installation, konflikter med egna och ärvda hooks, nya grenar, två grenreferenser i samma push, tagg, ren borttagning, blandad push, avvikande commit, ändringar i index eller under verifiering samt ogiltiga referenser. [Automatiserade hookprov](../tests/tools/git-hooks.test.mjs)
+
+| Verklig push via hela kontrollkedjan | Utfall på den temporära mottagarens `main` |
+|---|---|
+| Första godkända push efter separat ren npm-installation | Från tom gren till `9bddca9386e2`. Lint, typkontroll och bygge godkändes. 5 enhetsfall, 25 webbläsarfall, 18 databasfall och 15 sessionsfall passerade. |
+| Avsiktligt felande enhetstest | Slutkod 1 före byggsteget. `9bddca9386e2` låg kvar. |
+| Upptagen Playwright-port 3100 | Slutkod 1. Den redan körande provservern svarade fortfarande och `9bddca9386e2` låg kvar. |
+| Ogiltig `MONGOD_BIN` | Slutkod 1 vid `test:db` efter godkänt bygge och Playwright. `test:auth` startade inte och `9bddca9386e2` låg kvar. |
+| Rättat omförsök med Actions-flödet borttaget i testkopian | Från `9bddca9386e2` till `d4c9a2f207ce`. Samtliga 63 apptester passerade igen. |
+
+De lokala replikorna och den tillfälliga Auth.js-byggkatalogen städades efter proven. Efter verifieringen togs `.github/workflows/ci.yml` bort även i huvudprojektets arbetskopia. GitHub Actions visade tidigare felstatus för `verify` och `database` på utgångspunkten `4fdc289`, utan redovisade jobbsteg. Det gick inte att läsa `main`-grenens skyddsregler med tillgänglig åtkomst. Ett eventuellt krav på de gamla statuskontrollerna kan hindra sammanslagning. Vercels Git-integration och distribution har inte provats i drift. [Historisk GitHub Actions-körning](https://github.com/Tobias-Lindblom/StorageViewrV2/actions/runs/52961438571)

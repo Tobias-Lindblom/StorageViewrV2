@@ -117,7 +117,10 @@ try {
   const env = { ...childEnv, MONGODB_URI: `${uri}&replicaSet=${replicaSet}`, MONGODB_DB: auth ? 'storageviewr_2b_auth' : 'storageviewr_2b_membership' };
   if (fixtures) {
     authProject = await mkdtemp(join(fixtures, '.auth-run-'));
-    await cp(join(fixtures, 'auth-app'), authProject, { recursive: true });
+    await cp(join(fixtures, 'auth-app'), authProject, {
+      recursive: true,
+      filter: (source) => !basename(source).startsWith('.env'),
+    });
     const { cert, key } = await generateCertificate(dbPath);
     env.STORAGEVIEWR_AUTH_TEST_PROJECT = authProject;
     env.STORAGEVIEWR_AUTH_TEST_KEY = key;

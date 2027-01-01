@@ -16,7 +16,7 @@ Det första beviset på att vi bygger rätt produkt är att en person kan gå fr
 
 ## 2. Etapp 1 · Första körbara leveransen
 
-**Grund.** Etablera reproducerbar installation, typkontroll, tester, produktionsbygge och CI. Använd gemensamma designelement och de bifogade originalen för logotyp och mobil- och datorreferenser.
+**Grund.** Etablera reproducerbar installation, typkontroll, tester, produktionsbygge och verifiering. Använd gemensamma designelement och de bifogade originalen för logotyp och mobil- och datorreferenser.
 
 **Personal.** Öppna Mitt arbete med 12 av 20 platser klara. Verifiera A-01-03 med manuell platskod. Visa tre produktbilder, artikelnummer och tydliga antal. Fel kod ska inte ge åtkomst till räkningen.
 
@@ -33,6 +33,8 @@ Det första beviset på att vi bygger rätt produkt är att en person kan gå fr
 **Etapp 2 · Identitet och företagsgränser.** MongoDB, Mongoose, Auth.js och Vercel är valda. Etapp 2A dokumenterar beslutet och prövar företagsgränser, sessionsåterkallelse, transaktioner och kvitton i en isolerad miljö. Etapp 2B etablerar databasgrunden i huvudprojektet för användare, företag, medlemskap och index. Aktuellt medlemskap har verifierats på en lokal MongoDB-replika. [Teknikbeslut](decisions/0001-databas-identitet-drift.md) · [Testbevis för 2B](PARITY.md#etapp-2b--databasgrund-i-huvudprojektet)
 
 **Etapp 2C · Serverns sessionskedja.** En verifierad Auth.js-cookie kopplas till internt konto, beständig session och aktuellt medlemskap. Den lokala testappen provar sessioners utgång, återkallelse och åtkomst per företag. [Testbevis för 2C](PARITY.md#etapp-2c--serverns-sessionskedja)
+
+**Etapp 2C.1 · Lokalt kontrollflöde.** Använd `npm run verify` och en installerad pre-push-hook för lokal verifiering. GitHub används för versionshantering. Vercels Git-integration planeras för distribution av en verifierad `main` efter anslutning och byggkonfiguration. [Teknikbeslut](decisions/0002-lokal-verifiering-och-distribution.md)
 
 **Föreslagen avgränsning för etapp 2D.** Utvärdera inloggningsmetoden för befintligt internt konto och avgränsa en verifierad koppling till 2C:s sessionsgräns. Planera inloggningsgränssnitt, inbjudningar, migrering och driftstart som egna uppdrag. [Nästa uppdrag](../FORTSATTNING.md)
 

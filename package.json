@@ -17,6 +17,13 @@
     "test:e2e": "playwright test",
     "test:db": "node scripts/run-db-tests.mjs",
     "test:auth": "node scripts/run-db-tests.mjs auth",
+    "check": "node scripts/verify.mjs check",
+    "test:integration": "node scripts/verify.mjs test:integration",
+    "verify": "node scripts/verify.mjs verify",
+    "hooks:install": "node scripts/git-hooks.mjs install",
+    "hooks:status": "node scripts/git-hooks.mjs status",
+    "hooks:pre-push": "node scripts/git-hooks.mjs pre-push",
+    "test:hooks": "node --test tests/tools/git-hooks.test.mjs",
     "db:indexes": "node --conditions=react-server scripts/db-indexes.ts"
   },
   "dependencies": {

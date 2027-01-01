@@ -10,7 +10,7 @@ export default defineConfig({
   reporter: 'list',
   use: { ...devices['Desktop Chrome'], baseURL: origin, trace: 'retain-on-failure' },
   webServer: [
-    { command: 'npm run start:demo -- --port 3100', url: origin },
-    { command: 'npm run start -- --port 3101', url: disabledOrigin, env: { STORAGEVIEWR_DEMO: '0' } },
+    { command: 'npm run start:demo -- --port 3100', url: origin, reuseExistingServer: false },
+    { command: 'npm run start -- --port 3101', url: disabledOrigin, reuseExistingServer: false, env: { STORAGEVIEWR_DEMO: '0' } },
   ],
 });
