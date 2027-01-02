@@ -3,7 +3,7 @@ import 'server-only';
 import NextAuth from 'next-auth';
 import type { NextAuthOptions } from 'next-auth';
 import { getToken } from 'next-auth/jwt';
-import { NextRequest } from 'next/server';
+import { NextRequest } from 'next/server.js';
 import { isObjectIdOrHexString } from 'mongoose';
 import { DatabaseConfigurationError } from '../../infrastructure/database/config.ts';
 import { DatabaseError } from '../../infrastructure/database/connection.ts';

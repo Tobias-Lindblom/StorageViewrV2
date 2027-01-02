@@ -129,16 +129,18 @@ try {
     await buildAuthApp(authProject, { ...childEnv, NEXT_TELEMETRY_DISABLED: '1' });
   }
 
-  const testFile = auth ? 'tests/integration/auth.test.ts' : 'tests/integration/database.test.ts';
-  const args = ['--conditions=react-server', 'scripts/run-integration-suite.mjs', testFile];
-  const test = spawn(process.execPath, args, {
-    cwd: root,
-    env,
-    stdio: 'inherit',
-    windowsHide: true,
-  });
-  const [code] = await once(test, 'close');
-  process.exitCode = code ?? 1;
+  const testFiles = auth ? ['tests/integration/auth.test.ts', 'tests/integration/pilot.test.ts'] : ['tests/integration/database.test.ts'];
+  for (const testFile of testFiles) {
+    const args = ['--conditions=react-server', 'scripts/run-integration-suite.mjs', testFile];
+    const test = spawn(process.execPath, args, {
+      cwd: root,
+      env,
+      stdio: 'inherit',
+      windowsHide: true,
+    });
+    const [code] = await once(test, 'close');
+    if (code !== 0) process.exitCode = code ?? 1;
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Databastesterna kunde inte starta.');
   const log = await readFile(logPath, 'utf8').catch(() => '');

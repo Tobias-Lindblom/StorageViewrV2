@@ -42,7 +42,11 @@ Det första beviset på att vi bygger rätt produkt är att en person kan gå fr
 
 **Etapp 2E · Pilotbeslut och första adresstilldelning.** Pilotansvarig godkänner sökanden. Den godkända personen verifierar sin identitet och skapar själv ett företag där V2 gör personen till första Administratör och atomärt förbrukar godkännandet. Den lokala prövningen i 2E gäller enbart första adresstilldelning till ett befintligt konto med simulerad identifiering och inkorgskontroll. [Pilotbeslut 0005](decisions/0005-pilotgodkannande-och-forsta-inloggningsadress.md) · [Testbevis för 2E](PARITY.md#etapp-2e--lokal-tilldelning)
 
-**Nästa avgränsning · 2F.** Avgränsa och pröva pilotansökan och pilotansvarigs godkännande med fiktiva uppgifter. Företagsstart, publik kontoaktivering, inbjudningar, återställning och driftstart ligger i egna framtida uppdrag. [Fortsättning](../FORTSATTNING.md)
+**Etapp 2F · Pilotansökan och personligt godkännande.** En verifierad sökande kan ansöka och läsa sin status. En separat pilotansvarig handlägger och kan återkalla ett oanvänt godkännande. Den lokala prövningen använder simulerad personverifiering och riktig MongoDB samt Auth.js för handläggaren. [Testbevis för 2F](PARITY.md#etapp-2f--pilotansökan-och-godkännande)
+
+**Nästa avgränsning · 2G.** Pröva verifierad kontinuitet från godkänd sökande till V2-konto och atomisk företagsstart. [Fortsättning](../FORTSATTNING.md)
+
+**Planerad etapp 2H · Medlemsinbjudningar.** Pröva bland annat återkallelse före accept, redan öppnad länk och samtidig accept och återkallelse. [Planerat prov för ID01](PARITY.md#planerat-prov-id01--återkallad-medlemsinbjudan-i-2h)
 
 **Godkännande 2.** Två företag får ha samma platskod. En användare får aldrig se det andra företagets data. Kontrollera direktanrop, rollbyte, företagsbyte och återkallad session. Bekräfta att känsliga fält aldrig skickas till personal.
 

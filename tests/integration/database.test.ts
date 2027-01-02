@@ -11,6 +11,7 @@ import { closeDatabase, connectDatabase, DatabaseError } from '../../src/infrast
 import { getFirstSignInProofs } from '../../src/modules/identity/first-sign-in.ts';
 import { hashLoginPassword } from '../../src/modules/identity/password.ts';
 import { getUserModel, signInEmailIndex } from '../../src/modules/identity/user.ts';
+import { getPilotCollections, pilotOperationIndex } from '../../src/modules/pilot/storage.ts';
 import { lookupActiveMembership } from '../../src/modules/organizations/lookup-membership.ts';
 import { getOrganizationModels, membershipIndex } from '../../src/modules/organizations/models.ts';
 import type { MembershipRole } from '../../src/modules/organizations/models.ts';
@@ -240,7 +241,10 @@ test('indexkommandot skapar samlingar och verifierar unikt index i rätt fältor
   const first = await runIndexes(name);
   assert.match(first.stdout, /medlemsindexet är verifierade/);
   const names = (await db.listCollections({}, { nameOnly: true }).toArray()).map(({ name }) => name).sort();
-  assert.deepEqual(names, ['first_sign_in_proofs', 'memberships', 'organizations', 'session_grants', 'users']);
+  assert.deepEqual(names, [
+    'first_sign_in_proofs', 'memberships', 'organizations', 'pilot_applications',
+    'pilot_assignments', 'pilot_identities', 'session_grants', 'users',
+  ]);
   const memberships = db.collection('memberships');
   const found = (await memberships.indexes()).find(({ name }) => name === membershipIndex.options.name);
   assert.deepEqual(Object.entries(found?.key ?? {}), [['organizationId', 1], ['userId', 1]]);
@@ -278,6 +282,51 @@ test('bevisindex skyddar unik digest och bevarar bevis och index vid omkörning'
   await runIndexes(database);
   assert.deepEqual(await proofs.indexes(), indexes);
   assert.ok(isDeepStrictEqual(await proofs.findOne({ _id: proof._id }), proof), 'Indexsteget ändrade beviset.');
+});
+
+test('pilotindex stödjer bunden inskickning och kö och omkörning bevarar data och index', async () => {
+  const { identities, assignments, applications } = getPilotCollections(await connectDatabase());
+  const identityIndexes = await identities.indexes();
+  const identity = identityIndexes.find(({ name }) => name === 'unique_pilot_context_digest');
+  const assignmentIndexes = await assignments.indexes();
+  const assignment = assignmentIndexes.find(({ name }) => name === 'unique_pilot_assignment_user');
+  const indexes = await applications.indexes();
+  const operation = indexes.find(({ name }) => name === 'unique_pilot_identity_operation');
+  const queue = indexes.find(({ name }) => name === 'pilot_pending_queue');
+  assert.deepEqual(identity?.key, { contextDigest: 1 });
+  assert.equal(identity?.unique, true);
+  assert.deepEqual(assignment?.key, { userId: 1 });
+  assert.equal(assignment?.unique, true);
+  assert.deepEqual(Object.entries(operation?.key ?? {}), [['identityId', 1], ['operationId', 1]]);
+  assert.equal(operation?.unique, true);
+  assert.deepEqual(Object.entries(queue?.key ?? {}), [['status', 1], ['submittedAt', 1], ['_id', 1]]);
+  assert.ok(queue && queue.unique !== true);
+  const sample = {
+    _id: new Types.ObjectId(), identityId: new Types.ObjectId(), applicantAccountId: null,
+    operationId: randomBytes(16).toString('hex'), name: 'Fiktiv person', companyName: 'Fiktivt bolag', email: 'pilot@example.test',
+    status: 'pending' as const, submittedAt: new Date(), version: 0, usedAt: null,
+  };
+  await applications.insertOne(sample);
+  await assert.rejects(applications.insertOne({ ...sample, _id: new Types.ObjectId() }), { code: 11000 });
+  await applications.insertOne({ ...sample, _id: new Types.ObjectId(), identityId: new Types.ObjectId() });
+  await runIndexes(database);
+  await runIndexes(database);
+  assert.deepEqual(await applications.indexes(), indexes);
+  assert.deepEqual(await identities.indexes(), identityIndexes);
+  assert.deepEqual(await assignments.indexes(), assignmentIndexes);
+  assert.ok(isDeepStrictEqual(await applications.findOne({ _id: sample._id }), sample));
+});
+
+test('oförenligt pilotindex lämnas orört tillsammans med sina poster', async () => {
+  const name = 'storageviewr_2b_pilot_index_conflict';
+  const applications = client.db(name).collection('pilot_applications');
+  await applications.createIndex(pilotOperationIndex.keys, { name: pilotOperationIndex.options.name });
+  await applications.insertOne({ identityId: new Types.ObjectId(), operationId: randomBytes(16).toString('hex') });
+  const indexes = await applications.indexes();
+  const data = await applications.find().toArray();
+  await assert.rejects(runIndexes(name), /oförenlig indexdefinition hindrar .*pilotindexen/);
+  assert.deepEqual(await applications.indexes(), indexes);
+  assert.ok(isDeepStrictEqual(await applications.find().toArray(), data));
 });
 
 test('indexkommandot avvisar fel mål och bevarar dubbletter som hindrar indexet', async () => {

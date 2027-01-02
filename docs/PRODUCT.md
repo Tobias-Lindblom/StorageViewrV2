@@ -29,6 +29,8 @@ V1:s arbetsflöden och produktvyer kan användas som skrivskyddade referenser. P
 
 Pilotansvarig är en separat uppgift i pilotprocessen. Personal och Administratör är de två företagsrollerna. En som är Personal i A kan godkännas för att skapa B och bli Administratör där. A påverkas inte. En kollega kan gå med genom företagets inbjudan utan en egen pilotansökan. E-postverifiering, företagsstart och medlemskap prövas var för sig. [ID01](FEATURES.md#id01) · [START01](FEATURES.md#start01)
 
+I den isolerade prövningen kan en verifierad person ansöka med eller utan befintligt konto. Pilotansvarig kan läsa kön, godkänna eller avslå väntande ansökningar och återkalla ett oanvänt godkännande. Vid nästa kontroll efter återkallelse får sökanden avslag. En lyckad ansökan eller ett godkännande ger ingen företagsroll, och företagsstarten är en separat åtgärd i 2G. [Pilotens serverflöde](ARCHITECTURE.md#pilotansökan-och-godkännande-i-2f)
+
 ## Huvudflöden
 
 1. Personal öppnar Mitt arbete, väljer en pågående inventering eller följer QR-länken, verifierar plats, räknar och bekräftar. Nästa plats är ett förslag. Vid flera möjliga inventeringar väljer användaren. Kamera ska ha manuell reservväg.

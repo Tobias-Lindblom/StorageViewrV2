@@ -106,7 +106,7 @@ $env:MONGODB_DB = 'storageviewr_2b_example'
 npm.cmd run db:indexes -- --database storageviewr_2b_example
 ```
 
-Kommandot skapar saknade samlingar och verifierar medlemsindexet, sessionsindexen, det partiella unika indexet för inloggningsadresser samt tilldelningsbevisens digest- och utgångsindex. En upprepad körning bevarar poster och andra index. Om dubbletter eller en oförenlig indexdefinition blockerar steget ger kommandot felkod. Granska den valda testdatabasens poster och index innan du försöker igen.
+Kommandot skapar saknade samlingar och verifierar indexen för medlemskap, sessioner, inloggningsadresser, tilldelningsbevis och pilotprocessen. En upprepad körning bevarar poster och andra index. Om dubbletter eller en oförenlig indexdefinition blockerar steget ger kommandot felkod. Granska den valda testdatabasens poster och index innan du försöker igen.
 
 ## Serverns sessionskedja i etapp 2C
 
@@ -136,6 +136,12 @@ Om provet ger HTTP 401 med `CredentialsSignin` avvisades inloggningsuppgifterna.
 ## Första tilldelning av inloggningsadress i 2E
 
 Kör `npm.cmd run test:db` följt av `npm.cmd run test:auth` med MongoDB Community tillgängligt enligt ovan. Sök efter **första tilldelningen bevarar V2-kontot** i testutskriften. Testet börjar med ett fiktivt konto utan inloggningsuppgifter, simulerar identifiering och inkorgskontroll, använder serverfunktionen och gör därefter en riktig Auth.js-inloggning med befintligt medlemskap. Pilotprocessen finns som dokumenterat produktbeslut. [Pilotbeslut](docs/decisions/0005-pilotgodkannande-och-forsta-inloggningsadress.md) · [Testbevis för 2E](docs/PARITY.md#etapp-2e--lokal-tilldelning)
+
+## Lokal provtur för pilotansökan i 2F
+
+Kör `npm.cmd run test:db` för indexproven och `npm.cmd run test:auth` för sessions- och pilotproven. Sök efter **provtur Sara är Personal i A** i utskriften. Sara ansöker om B. Företagets administratör nekas att avgöra ansökan. Den utsedda pilotansvariga godkänner och återkallar sedan godkännandet. Saras nästa kontroll nekas och medlemskapet i A finns kvar. B skapas först i en senare etapp.
+
+Provkoden simulerar sökandens identifiering och verifierade kontaktväg. Anropen använder verklig serverkod, Auth.js, lokal MongoDB-replika och 2D:s inloggning. Köraren startar testappen och städar den automatiskt. [Pilotprover](tests/integration/pilot.test.ts) · [Testbevis för 2F](docs/PARITY.md#etapp-2f--pilotansökan-och-godkännande)
 
 ## Skärmbilder
 

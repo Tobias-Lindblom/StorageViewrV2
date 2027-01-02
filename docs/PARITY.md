@@ -7,7 +7,7 @@ Ange testfil, testnamn, version och faktiskt utfall när bevis läggs till. Regi
 | ID | Etapp | Referensuppgift eller V2-ändring | Bevis som krävs | Status |
 |---|---|---|---|---|
 | [UX01](FEATURES.md#ux01) | 1 | Nya arbetslägen | Admin byter i båda riktningar. Personal saknar kontroll. Alla tre teman fungerar efter omladdning. Inget värde i personalens datasvar. | Verifierad i demon |
-| [ID01](FEATURES.md#id01) | 2 | tests/foundation.test.ts och [pilotbeslut](decisions/0005-pilotgodkannande-och-forsta-inloggningsadress.md) | Första adresstilldelning med verifierat bevis, inloggning, utloggning, återkallad session, företagsbyte, inbjudan och återkallat medlemskap. Personal nekas genom direkt anrop. | Öppen |
+| [ID01](FEATURES.md#id01) | 2 | tests/foundation.test.ts och [pilotbeslut](decisions/0005-pilotgodkannande-och-forsta-inloggningsadress.md) | Första adresstilldelning med verifierat bevis, inloggning, utloggning, återkallad session, företagsbyte, personligt pilotgodkännande och återkallat medlemskap. Personal nekas genom direkt anrop. [Planerat prov för återkallad inbjudan](#planerat-prov-id01--återkallad-medlemsinbjudan-i-2h). | Öppen |
 | [ID02](FEATURES.md#id02) | 2–7 | Isolering | Två företag med samma artikelnummer och platskod. Försök korsa data via sökning, foton, QR, räkning, PDF, historik och lokal lagring. Inga läckor eller effekter. | Öppen |
 | [WH01](FEATURES.md#wh01) | 3 | tests/warehouse.test.ts | Flera lager. Skapa och redigera, batch om 100 platser, rulla tillbaka vid kollision. Skydda inaktivering av lager med aktiva platser. | Öppen |
 | [WH02](FEATURES.md#wh02) | 3, 5, 7 | tests/counting.test.ts | Tryckt V2-etikett fungerar efter byte av visningskod. Verifiera lager och företag, manuell kod, nekad kamera, tvetydig kod, fel plats och flera inventeringar. V1-token, V1-domän och V1-id ingår inte. | Öppen |
@@ -208,3 +208,31 @@ Huvudbygget och Playwright kördes med tomma databas- och Auth.js-variabler för
 `npm.cmd run hooks:status` visade aktiv och körbar hook. De riktade körningarna `npm.cmd run check`, `npm.cmd run test:db` och `npm.cmd run test:auth` godkändes med 5 enhetsfall, 22 databasfall och 38 sessionsfall. Ett databasfall och 15 sessionsfall tillkom. ID01, ID02 och START01 är fortsatt öppna. [Databastester](../tests/integration/database.test.ts) · [Sessionsprover](../tests/integration/auth.test.ts) · [Pilotbeslut](decisions/0005-pilotgodkannande-och-forsta-inloggningsadress.md)
 
 Slutkörningen `npm.cmd run verify` godkände lint, typkontroll och produktionsbygge. Alla 90 apptester passerade: 5 enhetsfall, 25 Playwright-fall med och utan demo, 22 databasfall och 38 sessionsfall. Efter körningen fanns inga tillfälliga MongoDB-processer, replikakataloger eller Auth.js-byggen kvar.
+
+## Planerat prov ID01 · återkallad medlemsinbjudan i 2H
+
+En återkallad inbjudan ska omedelbart bli ogiltig. Den tidigare länken får varken skapa ett konto, skapa ett medlemskap eller ändra befintliga behörigheter.
+
+1. Återkalla en väntande inbjudan och öppna gamla länken som ny person respektive befintlig användare. Försök även bekräfta direkt mot servern.
+2. Öppna länken före återkallelsen. Bekräfta i den redan öppna fliken efter att återkallelsen sparats. Samma avslag ska gälla.
+3. Prova samtidig accept och återkallelse. Om återkallelsen sparas först får accepten ingen effekt. Om accepten redan slutförts ska återkallelsen upplysa om att inbjudan är använd. Befintligt medlemskap hanteras separat.
+4. Kontrollera efter nekade försök att inget konto eller medlemskap har tillkommit och att roller och rättigheter är oförändrade även i andra företag. En ny inbjudan får aldrig återaktivera en gammal länk.
+
+Detta är planerade prov för 2H. Återkallad session, återkallat medlemskap och återkallat pilotgodkännande prövar andra tillstånd. [Acceptanskriterium ID01](FEATURES.md#id01)
+
+## Etapp 2F · pilotansökan och godkännande
+
+2027-01-02 · utgångspunkt `b858609`. Windows x64, Node.js 26.15.1, npm 11.21.3 och lokal MongoDB Community 9.0.9. Pilotproven använder fiktiva personer på den befintliga isolerade Auth.js-testappen. Testfixturen utser pilotansvariga genom ett separat lagrat uppdrag och simulerar att sökandens person och kontaktväg har verifierats. Session, behörighetskontroll, skrivning och återläsning körs på riktigt. [Körinstruktioner](../README.md#lokal-provtur-för-pilotansökan-i-2f)
+
+| Krav | Delbevis i 2F |
+|---|---|
+| ID01, ID02 | **Provtur Sara är Personal i A**. Sara ansöker om B. Företagsadministratören nekas handläggning. Pilotansvarig godkänner och återkallar. Saras nästa kontroll nekar start. Ursprungligt beslut finns kvar med aktör och tid. Jämförelse av konton, inloggningsuppgifter, generationer, sessioner, företag och medlemskap före och efter pilotåtgärderna visar att endast pilotdokument ändrades. |
+| ID01, ID02, START01 | **Ny sökande utan konto**. Personen kan läsa väntande status och giltigt godkännande. En annan person med samma adress och kopierat id nekas. Ingen V2-användare eller företagsrätt skapas. Väntande, avslagen, återkallad, saknad och redan använd ansökan ger ingen starträtt. Användning av godkännande är testdata för ett framtida 2G-tillstånd. |
+| ID01, ID02 | **Handläggning kräver aktuell session och separat uppdrag**. Fel ursprung, saknad eller felaktig CSRF, democookie, företagsroll, inaktivt konto och återkallad session eller uppdrag nekas. En handläggare med konto-id bundet till egen ansökan nekas beslut i det lokala provet. Fel verifieringsändamål och 2E-bevis ger ingen insyn. |
+| ID01, START01 | **Samtidiga pilotbeslut**. Godkänn mot godkänn, godkänn mot avslå och dubbel återkallelse ger var sin enda övergång. Ett pausat beslut vars transaktion redan läst ett aktivt uppdrag misslyckas när återkallelsen sparas före skrivningen. Ett pausat beslut blockeras även när handläggarsessionen återkallas vid skrivkontrollpunkten. |
+| ID01 | **Dubbelt inskick och tappat inskickssvar**. Ett operations-id per verifierad sökande ger en beständig ansökan. Ändrat innehåll ger konflikt. En annan person kan använda samma nyckel för sin egen ansökan. MongoDB-felinjektion återställer både ansökan och uppdragsraden vid skrivfel. Tappat commitsvar simuleras efter riktig commit. Kontroll av sparad version följd av omförsök ger ingen extra effekt. |
+| ID01, ID02 | **Pilotkön är begränsad** och svarar med högst 50 väntande ansökningar i stabil ordning och enbart beslutsfält. Skyddade HTTP-svar använder `private, no-store`. Standardprojektion, statusmeddelanden och loggar kontrolleras för sekretess. Indexproven visar att omkörning bevarar data och index och att ett oförenligt pilotindex lämnas orört. |
+
+`npm.cmd run hooks:status` visade aktiv hook och `npm.cmd run test:hooks` gav 4 av 4. De riktade körningarna `npm.cmd run check`, `npm.cmd run test:db` och `npm.cmd run test:auth` gav 5 enhetsfall, 24 databasfall, 38 sessionsfall och 13 pilotfall. Två databasfall och 13 pilotfall tillkom. ID01, ID02 och START01 står öppna. Företagsstart i 2G och medlemsinbjudningar i 2H är planerade. [Pilotprover](../tests/integration/pilot.test.ts) · [Databasprov](../tests/integration/database.test.ts)
+
+Slutkörningen `npm.cmd run verify` godkände lint, typkontroll och produktionsbygge. Alla 105 apptester passerade, med 5 enhetsfall, 25 Playwright-fall, 24 databasfall, 38 sessionsfall och 13 pilotfall. Playwright verifierade att huvudappen avvisar både GET och POST på pilotvägen med 404. Efter körningen var portarna 3100 och 3101 lediga, och testreplikor och tillfälliga Auth.js-byggen var städade. Hookproven kördes separat.
